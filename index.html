@@ -61,181 +61,164 @@
         }
     </style>
 </head>
-<body class="min-h-screen flex flex-col bg-slate-950 text-slate-100 select-none">
+<body class="h-[100dvh] w-screen overflow-hidden flex flex-col sm:flex-row bg-slate-950 text-slate-100 select-none">
 
-    <!-- 상단 헤더 -->
-    <header class="w-full bg-slate-900/90 border-b border-slate-800 px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-30 backdrop-blur-md">
-        <div class="flex items-center gap-2.5">
-            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-red-500 to-rose-700 flex items-center justify-center shadow-lg shadow-red-900/30 shrink-0">
-                <i class="fa-solid fa-crosshairs text-white text-lg"></i>
-            </div>
-            <div>
-                <h1 class="text-sm sm:text-base font-black tracking-tight text-white leading-tight">
-                    레이저 사격 점수판 <span class="text-xs font-bold text-red-400 ml-1">25M</span>
-                </h1>
-                <p class="text-[11px] text-slate-400 leading-tight">LaserHIT 25M 표적지 실시간 인식 · 10발 집계</p>
+    <!-- 좌측: 표적지 전용 영역 (카메라 뷰 + 표적지 캔버스만 표시) -->
+    <section id="stageContainer" class="relative flex-1 h-[46dvh] sm:h-full bg-slate-900 overflow-hidden flex items-center justify-center">
+        <!-- 실시간 카메라 비디오 -->
+        <video id="cameraVideo" class="absolute inset-0 w-full h-full object-cover hidden" playsinline autoplay muted></video>
+        <!-- 표적지 가이드 & 탄착점 오버레이 캔버스 -->
+        <canvas id="overlayCanvas" class="absolute inset-0 w-full h-full block touch-none cursor-crosshair"></canvas>
+        <!-- 피격 시 화면 플래시 효과 -->
+        <div id="hitFlashOverlay" class="pointer-events-none absolute inset-0 bg-red-500/30 opacity-0 z-10"></div>
+
+        <!-- 좌측 상단 상태 배지 -->
+        <div class="absolute top-2.5 left-2.5 z-20 flex flex-wrap items-center gap-1.5 pointer-events-none">
+            <div id="statusBadge" class="px-2.5 py-1 rounded-full bg-slate-900/85 border border-slate-700 text-[11px] sm:text-xs font-bold flex items-center gap-2 backdrop-blur-md shadow">
+                <span id="statusDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+                <span id="statusText" class="text-slate-200">터치 테스트 모드 (표적지를 터치하세요)</span>
             </div>
         </div>
 
-        <!-- 상단 유틸리티 버튼 -->
-        <div class="flex items-center gap-1.5 sm:gap-2">
-            <!-- 카메라 시작/중지 -->
-            <button id="btnCamera" class="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-md transition active:scale-95">
-                <i class="fa-solid fa-video" id="iconCamera"></i>
-                <span id="textCamera">카메라 켜기</span>
+        <!-- 우측 상단 표적지 크기 조절 컨트롤 -->
+        <div class="absolute top-2.5 right-2.5 z-20 flex items-center gap-1 bg-slate-900/80 border border-slate-700/80 p-1 rounded-xl backdrop-blur-md">
+            <button id="btnZoomOut" class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center transition active:scale-90" title="표적지 가이드 축소">
+                <i class="fa-solid fa-minus text-xs"></i>
             </button>
-            <!-- 카메라 전/후면 전환 -->
-            <button id="btnSwitchCam" class="hidden px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs sm:text-sm font-bold transition active:scale-95" title="전면/후면 카메라 전환">
-                <i class="fa-solid fa-camera-rotate"></i>
+            <button id="btnResetAlign" class="px-2 h-7 sm:h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold transition active:scale-90" title="가이드 위치 초기화">
+                중앙
             </button>
-            <!-- 터치 시뮬레이션 모드 -->
-            <button id="btnSimMode" class="px-3 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-300 text-xs sm:text-sm font-bold flex items-center gap-1.5 transition active:scale-95" title="카메라 없이 터치/클릭으로 사격 테스트">
-                <i class="fa-solid fa-hand-pointer"></i>
-                <span class="hidden sm:inline">터치 테스트</span>
-            </button>
-            <!-- 효과음 토글 -->
-            <button id="btnSound" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center justify-center transition active:scale-95" title="효과음 켜기/끄기">
-                <i class="fa-solid fa-volume-high" id="iconSound"></i>
-            </button>
-            <!-- 감지 설정 모달 열기 -->
-            <button id="btnSettings" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center justify-center transition active:scale-95" title="레이저 감지 설정">
-                <i class="fa-solid fa-sliders"></i>
+            <button id="btnZoomIn" class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center transition active:scale-90" title="표적지 가이드 확대">
+                <i class="fa-solid fa-plus text-xs"></i>
             </button>
         </div>
-    </header>
 
-    <!-- 메인 컨텐츠 영역 (좌측: 카메라 & 표적지 / 우측: 대형 점수판 & 10발 집계) -->
-    <main class="flex-1 w-full max-w-[1600px] mx-auto p-2.5 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-stretch">
+        <!-- 하단 캘리브레이션 안내 팁 -->
+        <div id="alignHint" class="hidden absolute bottom-2.5 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/80 border border-red-500/40 text-[11px] text-slate-100 backdrop-blur-md whitespace-nowrap z-20 pointer-events-none">
+            <i class="fa-solid fa-up-down-left-right text-red-400 mr-1.5"></i>드래그하여 표적지 이동 · +/- 버튼으로 크기 맞추기
+        </div>
+    </section>
 
-        <!-- 좌측: 카메라 뷰 + 표적지 캔버스 + 제어 바 (8컬럼) -->
-        <section class="lg:col-span-8 flex flex-col gap-3">
-            <!-- 카메라 & 캔버스 컨테이너 -->
-            <div id="stageContainer" class="relative w-full aspect-[4/3] sm:aspect-[16/10] bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden shadow-2xl flex items-center justify-center">
-                <!-- 실시간 카메라 비디오 -->
-                <video id="cameraVideo" class="absolute inset-0 w-full h-full object-cover hidden" playsinline autoplay muted></video>
-                <!-- 표적지 가이드 & 탄착점 오버레이 캔버스 -->
-                <canvas id="overlayCanvas" class="absolute inset-0 w-full h-full block touch-none cursor-crosshair"></canvas>
-                <!-- 피격 시 화면 플래시 효과 -->
-                <div id="hitFlashOverlay" class="pointer-events-none absolute inset-0 bg-red-500/30 opacity-0 z-10"></div>
+    <!-- 우측: 제목, 메뉴, 대형 점수판, 10발 집계 통합 패널 -->
+    <aside class="w-full sm:w-[44%] md:w-[42%] lg:w-[38%] xl:w-[34%] h-[54dvh] sm:h-full bg-slate-950 border-t sm:border-t-0 sm:border-l border-slate-800 p-2.5 sm:p-3 flex flex-col gap-2 overflow-y-auto shrink-0">
 
-                <!-- 좌측 상단 상태 배지 -->
-                <div class="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-2 pointer-events-none">
-                    <div id="statusBadge" class="px-3 py-1 rounded-full bg-slate-900/85 border border-slate-700 text-xs font-bold flex items-center gap-2 backdrop-blur-md shadow">
-                        <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
-                        <span id="statusText" class="text-slate-200">터치 테스트 모드 (표적지를 클릭/터치하세요)</span>
+        <!-- 1. 제목 및 상단 유틸리티 메뉴 -->
+        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-2.5 flex flex-col gap-2 shrink-0">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-red-500 to-rose-700 flex items-center justify-center shadow-md shadow-red-900/30 shrink-0">
+                        <i class="fa-solid fa-crosshairs text-white text-sm"></i>
+                    </div>
+                    <div class="truncate">
+                        <h1 class="text-sm font-black tracking-tight text-white leading-tight truncate">
+                            레이저 사격 점수판 <span class="text-[11px] font-bold text-red-400 ml-0.5">25M</span>
+                        </h1>
+                        <p class="text-[10px] text-slate-400 leading-tight truncate">실시간 레이저 인식 · 10발 집계</p>
                     </div>
                 </div>
 
-                <!-- 우측 상단 표적지 크기 조절 컨트롤 -->
-                <div class="absolute top-3 right-3 z-20 flex items-center gap-1.5 bg-slate-900/80 border border-slate-700/80 p-1 rounded-xl backdrop-blur-md">
-                    <button id="btnZoomOut" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center transition active:scale-90" title="표적지 가이드 축소">
-                        <i class="fa-solid fa-minus text-xs"></i>
+                <!-- 우측 아이콘 메뉴 (전후면 전환, 효과음, 설정) -->
+                <div class="flex items-center gap-1 shrink-0">
+                    <button id="btnSwitchCam" class="hidden w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center justify-center transition active:scale-95" title="전면/후면 카메라 전환">
+                        <i class="fa-solid fa-camera-rotate text-xs"></i>
                     </button>
-                    <button id="btnResetAlign" class="px-2 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold transition active:scale-90" title="가이드 위치 초기화">
-                        중앙
+                    <button id="btnSound" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center justify-center transition active:scale-95" title="효과음 켜기/끄기">
+                        <i class="fa-solid fa-volume-high text-xs" id="iconSound"></i>
                     </button>
-                    <button id="btnZoomIn" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center transition active:scale-90" title="표적지 가이드 확대">
-                        <i class="fa-solid fa-plus text-xs"></i>
-                    </button>
-                </div>
-
-                <!-- 하단 캘리브레이션 안내 팁 -->
-                <div id="alignHint" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full bg-black/80 border border-red-500/40 text-[11px] sm:text-xs text-slate-100 backdrop-blur-md whitespace-nowrap z-20 pointer-events-none">
-                    <i class="fa-solid fa-up-down-left-right text-red-400 mr-1.5"></i>드래그하여 표적지(및 RELOAD 마크) 이동 · +/- 버튼으로 크기 맞추기
-                </div>
-            </div>
-
-            <!-- 하단 사격 제어 바 -->
-            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-2.5 flex flex-wrap items-center justify-between gap-2">
-                <div class="flex flex-wrap items-center gap-2 flex-1 sm:flex-initial">
-                    <!-- 사격 감지 시작/일시정지 토글 -->
-                    <button id="btnToggleDetect" class="flex-1 sm:flex-initial px-4 sm:px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-900/30 transition active:scale-95">
-                        <i class="fa-solid fa-play" id="iconDetect"></i>
-                        <span id="textDetect">사격 인식 시작</span>
-                    </button>
-                    <!-- 표적지 맞춤 모드 토글 -->
-                    <button id="btnAlignMode" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs sm:text-sm flex items-center gap-1.5 transition active:scale-95">
-                        <i class="fa-solid fa-arrows-up-down-left-right"></i>
-                        <span>표적지 맞추기</span>
-                    </button>
-                    <!-- 2페이지 RELOAD 마크 감지 토글 -->
-                    <button id="btnReloadMark" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs sm:text-sm flex items-center gap-1.5 transition active:scale-95" title="2페이지 RELOAD 마크에 레이저를 쏴서 자동 재시작">
-                        <i class="fa-solid fa-arrows-rotate"></i>
-                        <span>RELOAD 마크</span>
-                    </button>
-                </div>
-
-                <div class="flex items-center gap-2">
-                    <!-- 직전 1발 취소 -->
-                    <button id="btnUndo" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs sm:text-sm flex items-center gap-1.5 transition active:scale-95 disabled:opacity-40" disabled>
-                        <i class="fa-solid fa-rotate-left"></i>
-                        <span>직전 취소</span>
-                    </button>
-                    <!-- 전체 초기화 -->
-                    <button id="btnReset" class="px-3.5 py-2.5 rounded-xl bg-rose-950/70 hover:bg-rose-900/80 border border-rose-800/60 text-rose-200 font-bold text-xs sm:text-sm flex items-center gap-1.5 transition active:scale-95">
-                        <i class="fa-solid fa-trash-can"></i>
-                        <span>초기화</span>
+                    <button id="btnSettings" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center justify-center transition active:scale-95" title="레이저 감지 설정">
+                        <i class="fa-solid fa-sliders text-xs"></i>
                     </button>
                 </div>
             </div>
-        </section>
 
-        <!-- 우측: 대형 실시간 점수판 & 10발 집계 패널 (4컬럼) -->
-        <aside class="lg:col-span-4 flex flex-col gap-3">
-            <!-- 1. 실시간 대형 점수 표시 카드 -->
-            <div class="bg-gradient-to-b from-slate-900 to-slate-900/95 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col items-center justify-center relative overflow-hidden shadow-xl min-h-[200px] sm:min-h-[230px]">
-                <div class="w-full flex items-center justify-between text-xs font-bold text-slate-400 mb-1">
-                    <span id="lastShotLabel" class="uppercase tracking-wider">CURRENT SHOT</span>
-                    <span id="shotProgressBadge" class="px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700">0 / 10 발</span>
+            <!-- 카메라 / 터치 테스트 전환 버튼 -->
+            <div class="grid grid-cols-2 gap-1.5">
+                <button id="btnCamera" class="py-1.5 px-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow transition active:scale-95">
+                    <i class="fa-solid fa-video" id="iconCamera"></i>
+                    <span id="textCamera">카메라 켜기</span>
+                </button>
+                <button id="btnSimMode" class="py-1.5 px-2.5 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-300 text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95" title="카메라 없이 터치/클릭으로 사격 테스트">
+                    <i class="fa-solid fa-hand-pointer"></i>
+                    <span>터치 테스트</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 2. 실시간 대형 점수 표시 카드 -->
+        <div class="bg-gradient-to-b from-slate-900 to-slate-900/95 border border-slate-800 rounded-2xl px-3.5 py-2.5 sm:py-3 flex flex-col items-center justify-center relative overflow-hidden shadow-lg shrink-0">
+            <div class="w-full flex items-center justify-between text-[11px] font-bold text-slate-400">
+                <span id="lastShotLabel" class="uppercase tracking-wider">CURRENT SHOT</span>
+                <span id="shotProgressBadge" class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700">0 / 10 발</span>
+            </div>
+
+            <!-- 대형 점수 숫자 -->
+            <div class="flex flex-col items-center justify-center my-0.5">
+                <div id="bigScoreValue" class="text-6xl sm:text-7xl lg:text-8xl font-black leading-none tracking-tighter text-slate-600 transition-colors">
+                    --
                 </div>
-
-                <!-- 대형 점수 숫자 -->
-                <div class="flex-1 flex flex-col items-center justify-center my-1">
-                    <div id="bigScoreValue" class="text-7xl sm:text-8xl lg:text-[7rem] font-black leading-none tracking-tighter text-slate-600 transition-colors">
-                        --
-                    </div>
-                    <div id="bigScoreSub" class="mt-2 text-xs sm:text-sm font-bold text-slate-400 h-5">
-                        사격을 시작하세요
-                    </div>
-                </div>
-
-                <!-- 진행도 바 -->
-                <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden mt-2">
-                    <div id="progressBar" class="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 rounded-full transition-all duration-300" style="width: 0%"></div>
+                <div id="bigScoreSub" class="mt-1 text-[11px] sm:text-xs font-bold text-slate-400 h-4">
+                    사격을 시작하세요
                 </div>
             </div>
 
-            <!-- 2. 총점 및 통계 요약 -->
-            <div class="grid grid-cols-3 gap-2">
-                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 text-center">
-                    <div class="text-[11px] font-bold text-slate-400">총점 (100)</div>
-                    <div id="totalScoreDisplay" class="text-2xl sm:text-3xl font-black text-emerald-400 mt-0.5">0</div>
-                </div>
-                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 text-center">
-                    <div class="text-[11px] font-bold text-slate-400">평균 점수</div>
-                    <div id="avgScoreDisplay" class="text-2xl sm:text-3xl font-black text-sky-400 mt-0.5">0.0</div>
-                </div>
-                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 text-center">
-                    <div class="text-[11px] font-bold text-slate-400">X-RING</div>
-                    <div id="xCountDisplay" class="text-2xl sm:text-3xl font-black text-amber-400 mt-0.5">0</div>
-                </div>
+            <!-- 진행도 바 -->
+            <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-1.5">
+                <div id="progressBar" class="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 rounded-full transition-all duration-300" style="width: 0%"></div>
             </div>
+        </div>
 
-            <!-- 3. 10발 개별 기록 그리드 -->
-            <div class="flex-1 bg-slate-900 border border-slate-800 rounded-2xl p-3.5 flex flex-col">
-                <div class="flex items-center justify-between mb-2.5">
-                    <h2 class="text-xs sm:text-sm font-bold text-slate-200 flex items-center gap-1.5">
-                        <i class="fa-solid fa-list-ol text-red-400"></i>
-                        <span>10발 사격 기록표</span>
-                    </h2>
-                    <span class="text-[11px] text-slate-400">10점 만점 기준</span>
-                </div>
-                <div id="shotGrid" class="grid grid-cols-5 gap-2 flex-1 content-start">
-                    <!-- JS로 1~10번 슬롯 동적 생성 -->
-                </div>
+        <!-- 3. 총점 및 통계 요약 -->
+        <div class="grid grid-cols-3 gap-1.5 shrink-0">
+            <div class="bg-slate-900 border border-slate-800 rounded-xl py-2 px-1.5 text-center">
+                <div class="text-[10px] font-bold text-slate-400">총점 (100)</div>
+                <div id="totalScoreDisplay" class="text-xl sm:text-2xl font-black text-emerald-400 leading-tight mt-0.5">0</div>
             </div>
-        </aside>
-    </main>
+            <div class="bg-slate-900 border border-slate-800 rounded-xl py-2 px-1.5 text-center">
+                <div class="text-[10px] font-bold text-slate-400">평균 점수</div>
+                <div id="avgScoreDisplay" class="text-xl sm:text-2xl font-black text-sky-400 leading-tight mt-0.5">0.0</div>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded-xl py-2 px-1.5 text-center">
+                <div class="text-[10px] font-bold text-slate-400">X-RING</div>
+                <div id="xCountDisplay" class="text-xl sm:text-2xl font-black text-amber-400 leading-tight mt-0.5">0</div>
+            </div>
+        </div>
+
+        <!-- 4. 10발 개별 기록 그리드 -->
+        <div class="flex-1 min-h-[115px] bg-slate-900 border border-slate-800 rounded-2xl p-2.5 flex flex-col">
+            <div class="flex items-center justify-between mb-1.5">
+                <h2 class="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                    <i class="fa-solid fa-list-ol text-red-400"></i>
+                    <span>10발 사격 기록표</span>
+                </h2>
+                <span class="text-[10px] text-slate-400">10점 만점</span>
+            </div>
+            <div id="shotGrid" class="grid grid-cols-5 gap-1.5 flex-1 content-start">
+                <!-- JS로 1~10번 슬롯 동적 생성 -->
+            </div>
+        </div>
+
+        <!-- 5. 사격 제어 메뉴 (직접 조작) -->
+        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-2 flex flex-col gap-1.5 shrink-0">
+            <button id="btnToggleDetect" class="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-emerald-900/30 transition active:scale-95">
+                <i class="fa-solid fa-play" id="iconDetect"></i>
+                <span id="textDetect">사격 인식 시작</span>
+            </button>
+            <div class="grid grid-cols-3 gap-1.5">
+                <button id="btnAlignMode" class="py-2 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-[11px] sm:text-xs flex items-center justify-center gap-1 transition active:scale-95">
+                    <i class="fa-solid fa-arrows-up-down-left-right"></i>
+                    <span>표적 맞춤</span>
+                </button>
+                <button id="btnUndo" class="py-2 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-[11px] sm:text-xs flex items-center justify-center gap-1 transition active:scale-95 disabled:opacity-40" disabled>
+                    <i class="fa-solid fa-rotate-left"></i>
+                    <span>직전 취소</span>
+                </button>
+                <button id="btnReset" class="py-2 px-2 rounded-xl bg-rose-950/70 hover:bg-rose-900/80 border border-rose-800/60 text-rose-200 font-bold text-[11px] sm:text-xs flex items-center justify-center gap-1 transition active:scale-95">
+                    <i class="fa-solid fa-trash-can"></i>
+                    <span>초기화</span>
+                </button>
+            </div>
+        </div>
+    </aside>
 
     <!-- 레이저 감지 설정 모달 -->
     <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm items-center justify-center p-4">
@@ -371,15 +354,7 @@
                 target: {
                     cxRatio: 0.5,
                     cyRatio: 0.5,
-                    radiusRatio: 0.40
-                },
-
-                // LaserHIT 2페이지 RELOAD MARK 영역
-                reloadMark: {
-                    enabled: false,
-                    cxRatio: 0.83,
-                    cyRatio: 0.50,
-                    sizeRatio: 0.24
+                    radiusRatio: 0.44
                 },
 
                 // 레이저 감지 파라미터
@@ -395,9 +370,8 @@
                 liveLaser: null,
                 // 이전 프레임 픽셀 데이터 (배경 차분용)
                 prevFrameData: null,
-                // 드래그 상태 ('target' | 'reload' | null)
+                // 드래그 상태
                 dragging: false,
-                dragTarget: null,
                 dragOffsetX: 0,
                 dragOffsetY: 0
             };
@@ -428,7 +402,6 @@
             const iconDetect = document.getElementById('iconDetect');
             const textDetect = document.getElementById('textDetect');
             const btnAlignMode = document.getElementById('btnAlignMode');
-            const btnReloadMark = document.getElementById('btnReloadMark');
             const btnUndo = document.getElementById('btnUndo');
             const btnReset = document.getElementById('btnReset');
             const alignHint = document.getElementById('alignHint');
@@ -546,17 +519,6 @@
                 } catch (e) {}
             }
 
-            function playReloadSound() {
-                if (!state.soundEnabled) return;
-                initAudio();
-                try {
-                    if (!synth || typeof Tone === 'undefined') return;
-                    const now = Tone.now();
-                    synth.triggerAttackRelease('D5', '32n', now);
-                    synth.triggerAttackRelease('A5', '16n', now + 0.08);
-                } catch (e) {}
-            }
-
             // ========================
             // 5. 카메라 제어 (안전한 예외 처리)
             // ========================
@@ -599,7 +561,7 @@
                     btnSwitchCam.classList.remove('hidden');
                     iconCamera.className = 'fa-solid fa-video-slash';
                     textCamera.textContent = '카메라 끄기';
-                    btnCamera.className = 'px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-md transition active:scale-95';
+                    btnCamera.className = 'py-1.5 px-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow transition active:scale-95';
 
                     updateStatusUI();
                     showToast('카메라가 켜졌습니다. 표적지를 맞춘 뒤 [사격 인식 시작]을 누르세요.', 'success');
@@ -634,7 +596,7 @@
                 btnSwitchCam.classList.add('hidden');
                 iconCamera.className = 'fa-solid fa-video';
                 textCamera.textContent = '카메라 켜기';
-                btnCamera.className = 'px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-md transition active:scale-95';
+                btnCamera.className = 'py-1.5 px-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow transition active:scale-95';
 
                 updateStatusUI();
                 if (showNotice) {
@@ -675,34 +637,6 @@
                     cy: h * state.target.cyRatio,
                     r: minDim * state.target.radiusRatio
                 };
-            }
-
-            function getReloadGeometry() {
-                const w = overlayCanvas.width || 1;
-                const h = overlayCanvas.height || 1;
-                const minDim = Math.min(w, h);
-                const size = minDim * state.reloadMark.sizeRatio;
-                const cx = w * state.reloadMark.cxRatio;
-                const cy = h * state.reloadMark.cyRatio;
-                return {
-                    cx,
-                    cy,
-                    size,
-                    x: cx - size / 2,
-                    y: cy - size / 2
-                };
-            }
-
-            // 구형 브라우저 호환 둥근 사각형 그리기 헬퍼
-            function drawRoundedRect(context, x, y, width, height, radius) {
-                const r = Math.min(radius, width / 2, height / 2);
-                context.beginPath();
-                context.moveTo(x + r, y);
-                context.arcTo(x + width, y, x + width, y + height, r);
-                context.arcTo(x + width, y + height, x, y + height, r);
-                context.arcTo(x, y + height, x, y, r);
-                context.arcTo(x, y, x + width, y, r);
-                context.closePath();
             }
 
             // ========================
@@ -818,44 +752,6 @@
                     ctx.setLineDash([]);
                 }
 
-                // LaserHIT 2페이지 RELOAD MARK 가이드 그리기 (활성화 시)
-                if (state.reloadMark.enabled) {
-                    const rm = getReloadGeometry();
-                    const rad = rm.size * 0.12;
-
-                    ctx.save();
-                    drawRoundedRect(ctx, rm.x, rm.y, rm.size, rm.size, rad);
-                    ctx.fillStyle = state.cameraActive ? 'rgba(15, 23, 42, 0.50)' : '#111827';
-                    ctx.fill();
-                    ctx.lineWidth = state.isAlignMode ? 3 : 2;
-                    if (state.isAlignMode) ctx.setLineDash([6, 4]);
-                    ctx.strokeStyle = state.isAlignMode ? '#38bdf8' : 'rgba(56, 189, 248, 0.85)';
-                    ctx.stroke();
-                    ctx.setLineDash([]);
-
-                    ctx.fillStyle = '#e0f2fe';
-                    ctx.font = `900 ${Math.max(9, Math.round(rm.size * 0.13))}px "Noto Sans KR", sans-serif`;
-                    ctx.textAlign = 'center';
-                    ctx.textBaseline = 'middle';
-                    ctx.fillText('RELOAD MARK', rm.cx, rm.y + rm.size * 0.18);
-
-                    ctx.beginPath();
-                    ctx.arc(rm.cx, rm.cy + rm.size * 0.04, rm.size * 0.18, 0, Math.PI * 2);
-                    ctx.strokeStyle = 'rgba(224, 242, 254, 0.85)';
-                    ctx.lineWidth = Math.max(2, rm.size * 0.035);
-                    ctx.stroke();
-
-                    ctx.beginPath();
-                    ctx.arc(rm.cx, rm.cy + rm.size * 0.04, rm.size * 0.05, 0, Math.PI * 2);
-                    ctx.fillStyle = '#38bdf8';
-                    ctx.fill();
-
-                    ctx.fillStyle = '#7dd3fc';
-                    ctx.font = `700 ${Math.max(8, Math.round(rm.size * 0.095))}px "Noto Sans KR", sans-serif`;
-                    ctx.fillText('사격 시 초기화', rm.cx, rm.y + rm.size * 0.86);
-                    ctx.restore();
-                }
-
                 ctx.restore();
 
                 // 실시간 감지 중인 레이저 포인트 표시
@@ -932,9 +828,8 @@
                 const frame = procCtx.getImageData(0, 0, pw, ph);
                 const data = frame.data;
 
-                // 감지 모드가 꺼져 있으면 배경 프레임만 최신화
-                const waitingForReloadOnly = (state.shots.length >= MAX_SHOTS && state.reloadMark.enabled);
-                if ((!state.isDetecting && !waitingForReloadOnly) || (state.shots.length >= MAX_SHOTS && !state.reloadMark.enabled)) {
+                // 감지 모드가 꺼져 있거나 10발 완료 시 배경 프레임만 최신화
+                if (!state.isDetecting || state.shots.length >= MAX_SHOTS) {
                     if (!state.prevFrameData || state.prevFrameData.length !== data.length) {
                         state.prevFrameData = new Uint8ClampedArray(data);
                     } else {
@@ -950,36 +845,14 @@
                     return;
                 }
 
-                // ROI (표적지 영역 + RELOAD 마크 영역) 계산
+                // ROI (표적지 영역) 계산
                 const roiCx = pw * state.target.cxRatio;
                 const roiCy = ph * state.target.cyRatio;
                 const roiR = Math.min(pw, ph) * state.target.radiusRatio * 1.25;
-                let minX = Math.floor(roiCx - roiR);
-                let maxX = Math.ceil(roiCx + roiR);
-                let minY = Math.floor(roiCy - roiR);
-                let maxY = Math.ceil(roiCy + roiR);
-
-                if (state.reloadMark.enabled) {
-                    const rmSize = Math.min(pw, ph) * state.reloadMark.sizeRatio;
-                    const rmCx = pw * state.reloadMark.cxRatio;
-                    const rmCy = ph * state.reloadMark.cyRatio;
-                    if (waitingForReloadOnly) {
-                        minX = Math.floor(rmCx - rmSize / 2);
-                        maxX = Math.ceil(rmCx + rmSize / 2);
-                        minY = Math.floor(rmCy - rmSize / 2);
-                        maxY = Math.ceil(rmCy + rmSize / 2);
-                    } else {
-                        minX = Math.min(minX, Math.floor(rmCx - rmSize / 2));
-                        maxX = Math.max(maxX, Math.ceil(rmCx + rmSize / 2));
-                        minY = Math.min(minY, Math.floor(rmCy - rmSize / 2));
-                        maxY = Math.max(maxY, Math.ceil(rmCy + rmSize / 2));
-                    }
-                }
-
-                minX = Math.max(0, minX);
-                maxX = Math.min(pw - 1, maxX);
-                minY = Math.max(0, minY);
-                maxY = Math.min(ph - 1, maxY);
+                const minX = Math.max(0, Math.floor(roiCx - roiR));
+                const maxX = Math.min(pw - 1, Math.ceil(roiCx + roiR));
+                const minY = Math.max(0, Math.floor(roiCy - roiR));
+                const maxY = Math.min(ph - 1, Math.ceil(roiCy + roiR));
 
                 const colorMode = state.config.color;
                 const useDiff = state.config.useDiffMode;
@@ -1052,11 +925,7 @@
                     const now = performance.now();
                     if (now - state.lastShotTime >= state.config.cooldownMs) {
                         state.lastShotTime = now;
-                        if (isInsideReloadMark(hitX, hitY)) {
-                            triggerReloadByLaser();
-                        } else if (!waitingForReloadOnly) {
-                            registerShot(hitX, hitY);
-                        }
+                        registerShot(hitX, hitY);
                     }
                 } else {
                     state.liveLaser = null;
@@ -1071,30 +940,6 @@
                         }
                     }
                 }
-            }
-
-            function isInsideReloadMark(canvasX, canvasY) {
-                if (!state.reloadMark.enabled) return false;
-                const rm = getReloadGeometry();
-                return (
-                    canvasX >= rm.x &&
-                    canvasX <= rm.x + rm.size &&
-                    canvasY >= rm.y &&
-                    canvasY <= rm.y + rm.size
-                );
-            }
-
-            function triggerReloadByLaser() {
-                playReloadSound();
-                triggerHitEffect();
-                resultModal.classList.add('hidden');
-                resultModal.classList.remove('flex');
-                state.shots = [];
-                state.isDetecting = true;
-                state.prevFrameData = null;
-                updateScoreboardUI(null);
-                updateStatusUI();
-                showToast('RELOAD 마크 명중! 새 10발 사격을 시작합니다.', 'success');
             }
 
             // ========================
@@ -1175,34 +1020,34 @@
                     lastShotLabel.textContent = `${latestShot.shotNum}번째 사격 결과`;
                     bigScoreValue.textContent = latestShot.score === 0 ? 'MISS' : (latestShot.isX ? '10X' : String(latestShot.score));
 
-                    bigScoreValue.className = 'text-7xl sm:text-8xl lg:text-[6.8rem] font-black leading-none tracking-tighter animate-score-pop ';
+                    bigScoreValue.className = 'text-6xl sm:text-7xl lg:text-8xl font-black leading-none tracking-tighter animate-score-pop ';
                     if (latestShot.isX) {
                         bigScoreValue.className += 'text-amber-400 drop-shadow-[0_0_25px_rgba(251,191,36,0.45)]';
                         bigScoreSub.textContent = 'PERFECT X-RING! 정중앙 명중!';
-                        bigScoreSub.className = 'mt-2 text-xs sm:text-sm font-black text-amber-300 h-5';
+                        bigScoreSub.className = 'mt-1 text-[11px] sm:text-xs font-black text-amber-300 h-4';
                     } else if (latestShot.score >= 9) {
                         bigScoreValue.className += 'text-emerald-400 drop-shadow-[0_0_20px_rgba(52,211,153,0.4)]';
                         bigScoreSub.textContent = '훌륭한 조준입니다!';
-                        bigScoreSub.className = 'mt-2 text-xs sm:text-sm font-bold text-emerald-300 h-5';
+                        bigScoreSub.className = 'mt-1 text-[11px] sm:text-xs font-bold text-emerald-300 h-4';
                     } else if (latestShot.score >= 7) {
                         bigScoreValue.className += 'text-sky-400';
                         bigScoreSub.textContent = '흑점(7~10점) 영역 명중';
-                        bigScoreSub.className = 'mt-2 text-xs sm:text-sm font-bold text-sky-300 h-5';
+                        bigScoreSub.className = 'mt-1 text-[11px] sm:text-xs font-bold text-sky-300 h-4';
                     } else if (latestShot.score >= 1) {
                         bigScoreValue.className += 'text-slate-200';
                         bigScoreSub.textContent = `${latestShot.score}점 명중`;
-                        bigScoreSub.className = 'mt-2 text-xs sm:text-sm font-bold text-slate-300 h-5';
+                        bigScoreSub.className = 'mt-1 text-[11px] sm:text-xs font-bold text-slate-300 h-4';
                     } else {
-                        bigScoreValue.className += 'text-rose-500 text-6xl sm:text-7xl';
+                        bigScoreValue.className += 'text-rose-500 text-5xl sm:text-6xl';
                         bigScoreSub.textContent = '표적지 밖 (0점)';
-                        bigScoreSub.className = 'mt-2 text-xs sm:text-sm font-bold text-rose-400 h-5';
+                        bigScoreSub.className = 'mt-1 text-[11px] sm:text-xs font-bold text-rose-400 h-4';
                     }
                 } else {
                     lastShotLabel.textContent = 'CURRENT SHOT';
                     bigScoreValue.textContent = '--';
-                    bigScoreValue.className = 'text-7xl sm:text-8xl lg:text-[7rem] font-black leading-none tracking-tighter text-slate-600';
+                    bigScoreValue.className = 'text-6xl sm:text-7xl lg:text-8xl font-black leading-none tracking-tighter text-slate-600';
                     bigScoreSub.textContent = '사격을 시작하세요';
-                    bigScoreSub.className = 'mt-2 text-xs sm:text-sm font-bold text-slate-400 h-5';
+                    bigScoreSub.className = 'mt-1 text-[11px] sm:text-xs font-bold text-slate-400 h-4';
                 }
 
                 // 10발 개별 슬롯 렌더링
@@ -1225,19 +1070,19 @@
                             ? 'text-rose-400'
                             : 'text-slate-100';
 
-                        cell.className = `rounded-xl border p-2 flex flex-col items-center justify-center transition ${borderClass}`;
+                        cell.className = `rounded-xl border py-1.5 px-1 flex flex-col items-center justify-center transition ${borderClass}`;
                         cell.innerHTML = `
-                            <span class="text-[10px] font-bold text-slate-400">#${i + 1}</span>
-                            <span class="text-lg sm:text-xl font-black leading-tight ${scoreColor}">${s.score === 0 ? 'M' : (s.isX ? '10X' : s.score)}</span>
+                            <span class="text-[9px] font-bold text-slate-400">#${i + 1}</span>
+                            <span class="text-base sm:text-lg font-black leading-tight ${scoreColor}">${s.score === 0 ? 'M' : (s.isX ? '10X' : s.score)}</span>
                         `;
                     } else {
                         const isNext = i === count;
-                        cell.className = `rounded-xl border p-2 flex flex-col items-center justify-center ${
+                        cell.className = `rounded-xl border py-1.5 px-1 flex flex-col items-center justify-center ${
                             isNext ? 'border-slate-600 border-dashed bg-slate-800/35' : 'border-slate-800 bg-slate-950/50'
                         }`;
                         cell.innerHTML = `
-                            <span class="text-[10px] font-bold text-slate-500">#${i + 1}</span>
-                            <span class="text-lg sm:text-xl font-black leading-tight text-slate-700">-</span>
+                            <span class="text-[9px] font-bold text-slate-500">#${i + 1}</span>
+                            <span class="text-base sm:text-lg font-black leading-tight text-slate-700">-</span>
                         `;
                     }
                     shotGrid.appendChild(cell);
@@ -1246,46 +1091,39 @@
 
             function updateStatusUI() {
                 if (state.isAlignMode) {
-                    statusDot.className = 'w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse';
+                    statusDot.className = 'w-2 h-2 rounded-full bg-red-500 animate-pulse';
                     statusText.textContent = '표적지 맞추기 모드 (드래그 & +/- 조절)';
                 } else if (state.cameraActive && state.isDetecting) {
-                    statusDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping';
+                    statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-ping';
                     statusText.textContent = '실시간 레이저 인식 중... 사격하세요!';
                 } else if (state.cameraActive) {
-                    statusDot.className = 'w-2.5 h-2.5 rounded-full bg-sky-400';
+                    statusDot.className = 'w-2 h-2 rounded-full bg-sky-400';
                     statusText.textContent = state.shots.length >= MAX_SHOTS
-                        ? '10발 사격 완료 (초기화 또는 RELOAD 사격)'
-                        : '카메라 대기 중 · [사격 인식 시작]을 누르세요';
+                        ? '10발 사격 완료 (우측 초기화 버튼 클릭)'
+                        : '카메라 대기 중 · [사격 인식 시작] 클릭';
                 } else {
-                    statusDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
-                    statusText.textContent = '터치 테스트 모드 (표적지를 클릭/터치하세요)';
+                    statusDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+                    statusText.textContent = '터치 테스트 모드 (표적지를 터치하세요)';
                 }
 
                 // 감지 버튼 상태
                 if (state.isDetecting) {
                     iconDetect.className = 'fa-solid fa-pause';
                     textDetect.textContent = '인식 일시정지';
-                    btnToggleDetect.className = 'flex-1 sm:flex-initial px-4 sm:px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg transition active:scale-95';
+                    btnToggleDetect.className = 'w-full py-2 px-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition active:scale-95';
                 } else {
                     iconDetect.className = 'fa-solid fa-play';
                     textDetect.textContent = '사격 인식 시작';
-                    btnToggleDetect.className = 'flex-1 sm:flex-initial px-4 sm:flex-initial sm:px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-900/30 transition active:scale-95';
+                    btnToggleDetect.className = 'w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-emerald-900/30 transition active:scale-95';
                 }
 
                 // 표적지 맞추기 버튼
                 if (state.isAlignMode) {
-                    btnAlignMode.className = 'px-3.5 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 transition active:scale-95';
+                    btnAlignMode.className = 'py-2 px-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-[11px] sm:text-xs flex items-center justify-center gap-1 transition active:scale-95';
                     alignHint.classList.remove('hidden');
                 } else {
-                    btnAlignMode.className = 'px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs sm:text-sm flex items-center gap-1.5 transition active:scale-95';
+                    btnAlignMode.className = 'py-2 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-[11px] sm:text-xs flex items-center justify-center gap-1 transition active:scale-95';
                     alignHint.classList.add('hidden');
-                }
-
-                // RELOAD 마크 버튼
-                if (state.reloadMark.enabled) {
-                    btnReloadMark.className = 'px-3.5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 transition active:scale-95';
-                } else {
-                    btnReloadMark.className = 'px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs sm:text-sm flex items-center gap-1.5 transition active:scale-95';
                 }
             }
 
@@ -1381,20 +1219,6 @@
                 updateStatusUI();
             });
 
-            btnReloadMark.addEventListener('click', () => {
-                state.reloadMark.enabled = !state.reloadMark.enabled;
-                if (state.reloadMark.enabled) {
-                    if (Math.abs(state.target.cxRatio - 0.5) < 0.05) {
-                        state.target.cxRatio = 0.36;
-                        state.target.radiusRatio = Math.min(state.target.radiusRatio, 0.36);
-                    }
-                    showToast('RELOAD 마크 활성화! 마크에 레이저를 쏘면 10발이 자동 초기화됩니다.', 'success');
-                } else {
-                    showToast('RELOAD 마크가 숨겨졌습니다.');
-                }
-                updateStatusUI();
-            });
-
             btnUndo.addEventListener('click', () => {
                 if (state.shots.length === 0) return;
                 state.shots.pop();
@@ -1419,31 +1243,16 @@
             // 표적지 크기/위치 조절 버튼
             document.getElementById('btnZoomIn').addEventListener('click', () => {
                 state.target.radiusRatio = Math.min(0.49, state.target.radiusRatio + 0.025);
-                if (state.reloadMark.enabled) {
-                    state.reloadMark.sizeRatio = Math.min(0.45, state.reloadMark.sizeRatio + 0.015);
-                }
             });
 
             document.getElementById('btnZoomOut').addEventListener('click', () => {
                 state.target.radiusRatio = Math.max(0.15, state.target.radiusRatio - 0.025);
-                if (state.reloadMark.enabled) {
-                    state.reloadMark.sizeRatio = Math.max(0.12, state.reloadMark.sizeRatio - 0.015);
-                }
             });
 
             document.getElementById('btnResetAlign').addEventListener('click', () => {
-                if (state.reloadMark.enabled) {
-                    state.target.cxRatio = 0.36;
-                    state.target.cyRatio = 0.5;
-                    state.target.radiusRatio = 0.36;
-                    state.reloadMark.cxRatio = 0.83;
-                    state.reloadMark.cyRatio = 0.5;
-                    state.reloadMark.sizeRatio = 0.24;
-                } else {
-                    state.target.cxRatio = 0.5;
-                    state.target.cyRatio = 0.5;
-                    state.target.radiusRatio = 0.40;
-                }
+                state.target.cxRatio = 0.5;
+                state.target.cyRatio = 0.5;
+                state.target.radiusRatio = 0.44;
                 showToast('표적지 가이드 위치가 초기화되었습니다.');
             });
 
@@ -1523,25 +1332,11 @@
             function handlePointerDown(e) {
                 const pos = getCanvasPointerPos(e);
                 if (state.isAlignMode) {
-                    if (isInsideReloadMark(pos.x, pos.y)) {
-                        const rm = getReloadGeometry();
-                        state.dragging = true;
-                        state.dragTarget = 'reload';
-                        state.dragOffsetX = pos.x - rm.cx;
-                        state.dragOffsetY = pos.y - rm.cy;
-                    } else {
-                        const { cx, cy } = getTargetGeometry();
-                        state.dragging = true;
-                        state.dragTarget = 'target';
-                        state.dragOffsetX = pos.x - cx;
-                        state.dragOffsetY = pos.y - cy;
-                    }
+                    const { cx, cy } = getTargetGeometry();
+                    state.dragging = true;
+                    state.dragOffsetX = pos.x - cx;
+                    state.dragOffsetY = pos.y - cy;
                 } else if (state.simMode || !state.cameraActive) {
-                    if (isInsideReloadMark(pos.x, pos.y)) {
-                        initAudio();
-                        triggerReloadByLaser();
-                        return;
-                    }
                     initAudio();
                     registerShot(pos.x, pos.y);
                 }
@@ -1556,18 +1351,12 @@
                 const newCx = pos.x - state.dragOffsetX;
                 const newCy = pos.y - state.dragOffsetY;
 
-                if (state.dragTarget === 'reload') {
-                    state.reloadMark.cxRatio = Math.max(0.08, Math.min(0.92, newCx / w));
-                    state.reloadMark.cyRatio = Math.max(0.08, Math.min(0.92, newCy / h));
-                } else {
-                    state.target.cxRatio = Math.max(0.1, Math.min(0.9, newCx / w));
-                    state.target.cyRatio = Math.max(0.1, Math.min(0.9, newCy / h));
-                }
+                state.target.cxRatio = Math.max(0.1, Math.min(0.9, newCx / w));
+                state.target.cyRatio = Math.max(0.1, Math.min(0.9, newCy / h));
             }
 
             function handlePointerUp() {
                 state.dragging = false;
-                state.dragTarget = null;
             }
 
             overlayCanvas.addEventListener('mousedown', handlePointerDown);
@@ -1578,6 +1367,12 @@
             window.addEventListener('touchmove', handlePointerMove, { passive: false });
             window.addEventListener('touchend', handlePointerUp);
             window.addEventListener('resize', resizeCanvas);
+            window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 200));
+
+            if (typeof ResizeObserver !== 'undefined') {
+                const ro = new ResizeObserver(() => resizeCanvas());
+                ro.observe(stageContainer);
+            }
 
             // ========================
             // 13. 메인 애니메이션 루프
