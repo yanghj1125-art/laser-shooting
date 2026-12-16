@@ -1,0 +1,1605 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>레이저 사격 점수 인식 앱 (LaserHIT 25M)</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Tone.js (효과음 합성) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Google Fonts: Inter & Noto Sans KR -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            font-family: 'Inter', 'Noto Sans KR', sans-serif;
+            background-color: #0b1120;
+            color: #f8fafc;
+            overflow-x: hidden;
+        }
+
+        /* 점수 팝업 애니메이션 */
+        @keyframes scorePop {
+            0% { transform: scale(0.55); opacity: 0.2; }
+            55% { transform: scale(1.14); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-score-pop {
+            animation: scorePop 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        /* 피격 플래시 애니메이션 */
+        @keyframes hitFlash {
+            0% { opacity: 0.7; }
+            100% { opacity: 0; }
+        }
+        .animate-hit-flash {
+            animation: hitFlash 0.28s ease-out forwards;
+        }
+
+        /* 커스텀 스크롤바 */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.6);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(100, 116, 139, 0.5);
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-950 text-slate-100 select-none">
+
+    <!-- 상단 헤더 -->
+    <header class="w-full bg-slate-900/90 border-b border-slate-800 px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-30 backdrop-blur-md">
+        <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-red-500 to-rose-700 flex items-center justify-center shadow-lg shadow-red-900/30 shrink-0">
+                <i class="fa-solid fa-crosshairs text-white text-lg"></i>
+            </div>
+            <div>
+                <h1 class="text-sm sm:text-base font-black tracking-tight text-white leading-tight">
+                    레이저 사격 점수판 <span class="text-xs font-bold text-red-400 ml-1">25M</span>
+                </h1>
+                <p class="text-[11px] text-slate-400 leading-tight">LaserHIT 25M 표적지 실시간 인식 · 10발 집계</p>
+            </div>
+        </div>
+
+        <!-- 상단 유틸리티 버튼 -->
+        <div class="flex items-center gap-1.5 sm:gap-2">
+            <!-- 카메라 시작/중지 -->
+            <button id="btnCamera" class="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-md transition active:scale-95">
+                <i class="fa-solid fa-video" id="iconCamera"></i>
+                <span id="textCamera">카메라 켜기</span>
+            </button>
+            <!-- 카메라 전/후면 전환 -->
+            <button id="btnSwitchCam" class="hidden px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs sm:text-sm font-bold transition active:scale-95" title="전면/후면 카메라 전환">
+                <i class="fa-solid fa-camera-rotate"></i>
+            </button>
+            <!-- 터치 시뮬레이션 모드 -->
+            <button id="btnSimMode" class="px-3 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-300 text-xs sm:text-sm font-bold flex items-center gap-1.5 transition active:scale-95" title="카메라 없이 터치/클릭으로 사격 테스트">
+                <i class="fa-solid fa-hand-pointer"></i>
+                <span class="hidden sm:inline">터치 테스트</span>
+            </button>
+            <!-- 효과음 토글 -->
+            <button id="btnSound" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center justify-center transition active:scale-95" title="효과음 켜기/끄기">
+                <i class="fa-solid fa-volume-high" id="iconSound"></i>
+            </button>
+            <!-- 감지 설정 모달 열기 -->
+            <button id="btnSettings" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center justify-center transition active:scale-95" title="레이저 감지 설정">
+                <i class="fa-solid fa-sliders"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- 메인 컨텐츠 영역 (좌측: 카메라 & 표적지 / 우측: 대형 점수판 & 10발 집계) -->
+    <main class="flex-1 w-full max-w-[1600px] mx-auto p-2.5 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-stretch">
+
+        <!-- 좌측: 카메라 뷰 + 표적지 캔버스 + 제어 바 (8컬럼) -->
+        <section class="lg:col-span-8 flex flex-col gap-3">
+            <!-- 카메라 & 캔버스 컨테이너 -->
+            <div id="stageContainer" class="relative w-full aspect-[4/3] sm:aspect-[16/10] bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden shadow-2xl flex items-center justify-center">
+                <!-- 실시간 카메라 비디오 -->
+                <video id="cameraVideo" class="absolute inset-0 w-full h-full object-cover hidden" playsinline autoplay muted></video>
+                <!-- 표적지 가이드 & 탄착점 오버레이 캔버스 -->
+                <canvas id="overlayCanvas" class="absolute inset-0 w-full h-full block touch-none cursor-crosshair"></canvas>
+                <!-- 피격 시 화면 플래시 효과 -->
+                <div id="hitFlashOverlay" class="pointer-events-none absolute inset-0 bg-red-500/30 opacity-0 z-10"></div>
+
+                <!-- 좌측 상단 상태 배지 -->
+                <div class="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-2 pointer-events-none">
+                    <div id="statusBadge" class="px-3 py-1 rounded-full bg-slate-900/85 border border-slate-700 text-xs font-bold flex items-center gap-2 backdrop-blur-md shadow">
+                        <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+                        <span id="statusText" class="text-slate-200">터치 테스트 모드 (표적지를 클릭/터치하세요)</span>
+                    </div>
+                </div>
+
+                <!-- 우측 상단 표적지 크기 조절 컨트롤 -->
+                <div class="absolute top-3 right-3 z-20 flex items-center gap-1.5 bg-slate-900/80 border border-slate-700/80 p-1 rounded-xl backdrop-blur-md">
+                    <button id="btnZoomOut" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center transition active:scale-90" title="표적지 가이드 축소">
+                        <i class="fa-solid fa-minus text-xs"></i>
+                    </button>
+                    <button id="btnResetAlign" class="px-2 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold transition active:scale-90" title="가이드 위치 초기화">
+                        중앙
+                    </button>
+                    <button id="btnZoomIn" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center transition active:scale-90" title="표적지 가이드 확대">
+                        <i class="fa-solid fa-plus text-xs"></i>
+                    </button>
+                </div>
+
+                <!-- 하단 캘리브레이션 안내 팁 -->
+                <div id="alignHint" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full bg-black/80 border border-red-500/40 text-[11px] sm:text-xs text-slate-100 backdrop-blur-md whitespace-nowrap z-20 pointer-events-none">
+                    <i class="fa-solid fa-up-down-left-right text-red-400 mr-1.5"></i>드래그하여 표적지(및 RELOAD 마크) 이동 · +/- 버튼으로 크기 맞추기
+                </div>
+            </div>
+
+            <!-- 하단 사격 제어 바 -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2 flex-1 sm:flex-initial">
+                    <!-- 사격 감지 시작/일시정지 토글 -->
+                    <button id="btnToggleDetect" class="flex-1 sm:flex-initial px-4 sm:px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-900/30 transition active:scale-95">
+                        <i class="fa-solid fa-play" id="iconDetect"></i>
+                        <span id="textDetect">사격 인식 시작</span>
+                    </button>
+                    <!-- 표적지 맞춤 모드 토글 -->
+                    <button id="btnAlignMode" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs sm:text-sm flex items-center gap-1.5 transition active:scale-95">
+                        <i class="fa-solid fa-arrows-up-down-left-right"></i>
+                        <span>표적지 맞추기</span>
+                    </button>
+                    <!-- 2페이지 RELOAD 마크 감지 토글 -->
+                    <button id="btnReloadMark" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs sm:text-sm flex items-center gap-1.5 transition active:scale-95" title="2페이지 RELOAD 마크에 레이저를 쏴서 자동 재시작">
+                        <i class="fa-solid fa-arrows-rotate"></i>
+                        <span>RELOAD 마크</span>
+                    </button>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <!-- 직전 1발 취소 -->
+                    <button id="btnUndo" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs sm:text-sm flex items-center gap-1.5 transition active:scale-95 disabled:opacity-40" disabled>
+                        <i class="fa-solid fa-rotate-left"></i>
+                        <span>직전 취소</span>
+                    </button>
+                    <!-- 전체 초기화 -->
+                    <button id="btnReset" class="px-3.5 py-2.5 rounded-xl bg-rose-950/70 hover:bg-rose-900/80 border border-rose-800/60 text-rose-200 font-bold text-xs sm:text-sm flex items-center gap-1.5 transition active:scale-95">
+                        <i class="fa-solid fa-trash-can"></i>
+                        <span>초기화</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 우측: 대형 실시간 점수판 & 10발 집계 패널 (4컬럼) -->
+        <aside class="lg:col-span-4 flex flex-col gap-3">
+            <!-- 1. 실시간 대형 점수 표시 카드 -->
+            <div class="bg-gradient-to-b from-slate-900 to-slate-900/95 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col items-center justify-center relative overflow-hidden shadow-xl min-h-[200px] sm:min-h-[230px]">
+                <div class="w-full flex items-center justify-between text-xs font-bold text-slate-400 mb-1">
+                    <span id="lastShotLabel" class="uppercase tracking-wider">CURRENT SHOT</span>
+                    <span id="shotProgressBadge" class="px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700">0 / 10 발</span>
+                </div>
+
+                <!-- 대형 점수 숫자 -->
+                <div class="flex-1 flex flex-col items-center justify-center my-1">
+                    <div id="bigScoreValue" class="text-7xl sm:text-8xl lg:text-[7rem] font-black leading-none tracking-tighter text-slate-600 transition-colors">
+                        --
+                    </div>
+                    <div id="bigScoreSub" class="mt-2 text-xs sm:text-sm font-bold text-slate-400 h-5">
+                        사격을 시작하세요
+                    </div>
+                </div>
+
+                <!-- 진행도 바 -->
+                <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden mt-2">
+                    <div id="progressBar" class="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 rounded-full transition-all duration-300" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <!-- 2. 총점 및 통계 요약 -->
+            <div class="grid grid-cols-3 gap-2">
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 text-center">
+                    <div class="text-[11px] font-bold text-slate-400">총점 (100)</div>
+                    <div id="totalScoreDisplay" class="text-2xl sm:text-3xl font-black text-emerald-400 mt-0.5">0</div>
+                </div>
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 text-center">
+                    <div class="text-[11px] font-bold text-slate-400">평균 점수</div>
+                    <div id="avgScoreDisplay" class="text-2xl sm:text-3xl font-black text-sky-400 mt-0.5">0.0</div>
+                </div>
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 text-center">
+                    <div class="text-[11px] font-bold text-slate-400">X-RING</div>
+                    <div id="xCountDisplay" class="text-2xl sm:text-3xl font-black text-amber-400 mt-0.5">0</div>
+                </div>
+            </div>
+
+            <!-- 3. 10발 개별 기록 그리드 -->
+            <div class="flex-1 bg-slate-900 border border-slate-800 rounded-2xl p-3.5 flex flex-col">
+                <div class="flex items-center justify-between mb-2.5">
+                    <h2 class="text-xs sm:text-sm font-bold text-slate-200 flex items-center gap-1.5">
+                        <i class="fa-solid fa-list-ol text-red-400"></i>
+                        <span>10발 사격 기록표</span>
+                    </h2>
+                    <span class="text-[11px] text-slate-400">10점 만점 기준</span>
+                </div>
+                <div id="shotGrid" class="grid grid-cols-5 gap-2 flex-1 content-start">
+                    <!-- JS로 1~10번 슬롯 동적 생성 -->
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <!-- 레이저 감지 설정 모달 -->
+    <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md p-5 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
+                <h3 class="text-base font-black text-white flex items-center gap-2">
+                    <i class="fa-solid fa-sliders text-red-400"></i>
+                    레이저 감지 설정
+                </h3>
+                <button id="btnCloseSettings" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="space-y-4 text-sm">
+                <!-- 레이저 색상 선택 -->
+                <div>
+                    <label class="block text-xs font-bold text-slate-300 mb-1.5">레이저 불빛 색상</label>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button data-color="red" class="color-opt-btn py-2 rounded-xl border text-xs font-bold transition">
+                            <span class="inline-block w-2.5 h-2.5 rounded-full bg-red-500 mr-1"></span>빨강 레이저
+                        </button>
+                        <button data-color="green" class="color-opt-btn py-2 rounded-xl border text-xs font-bold transition">
+                            <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400 mr-1"></span>초록 레이저
+                        </button>
+                        <button data-color="any" class="color-opt-btn py-2 rounded-xl border text-xs font-bold transition">
+                            <span class="inline-block w-2.5 h-2.5 rounded-full bg-white mr-1"></span>고휘도(전체)
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 감지 민감도 -->
+                <div>
+                    <div class="flex justify-between text-xs font-bold mb-1">
+                        <span class="text-slate-300">감지 민감도 (높을수록 약한 빛 인식)</span>
+                        <span id="valSensitivity" class="text-red-400">65</span>
+                    </div>
+                    <input id="rangeSensitivity" type="range" min="10" max="100" value="65" class="w-full accent-red-500">
+                </div>
+
+                <!-- 재인식 대기 시간 (쿨다운) -->
+                <div>
+                    <div class="flex justify-between text-xs font-bold mb-1">
+                        <span class="text-slate-300">중복 인식 방지 (쿨다운)</span>
+                        <span id="valCooldown" class="text-sky-400">0.9초</span>
+                    </div>
+                    <input id="rangeCooldown" type="range" min="300" max="2000" step="100" value="900" class="w-full accent-sky-500">
+                </div>
+
+                <!-- 표적지 가이드 투명도 -->
+                <div>
+                    <div class="flex justify-between text-xs font-bold mb-1">
+                        <span class="text-slate-300">카메라 표적지 가이드 투명도</span>
+                        <span id="valOpacity" class="text-emerald-400">65%</span>
+                    </div>
+                    <input id="rangeOpacity" type="range" min="15" max="100" step="5" value="65" class="w-full accent-emerald-500">
+                </div>
+
+                <!-- 배경 차분 모드 -->
+                <label class="flex items-center justify-between p-3 rounded-xl bg-slate-800/70 border border-slate-700/80 cursor-pointer">
+                    <div>
+                        <div class="text-xs font-bold text-slate-200">순간 빛 변화 감지 (배경 차분)</div>
+                        <div class="text-[11px] text-slate-400">형광등·햇빛 오탐지를 크게 줄여줍니다</div>
+                    </div>
+                    <input id="chkDiffMode" type="checkbox" checked class="w-5 h-5 accent-emerald-500 rounded">
+                </label>
+            </div>
+
+            <button id="btnSaveSettings" class="mt-5 w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-sm transition active:scale-95">
+                설정 적용 완료
+            </button>
+        </div>
+    </div>
+
+    <!-- 10발 완료 결과 요약 모달 -->
+    <div id="resultModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-sm p-6 text-center shadow-2xl">
+            <div class="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center shadow-lg shadow-amber-900/40 mb-3">
+                <i class="fa-solid fa-trophy text-white text-3xl"></i>
+            </div>
+            <h2 class="text-xl font-black text-white">10발 사격 완료!</h2>
+            <p id="resultComment" class="text-xs text-slate-400 mt-1">수고하셨습니다!</p>
+
+            <div class="my-5 p-4 rounded-2xl bg-slate-950/80 border border-slate-800">
+                <div class="text-xs font-bold text-slate-400">최종 총점</div>
+                <div class="flex items-baseline justify-center gap-1 mt-1">
+                    <span id="modalTotalScore" class="text-6xl font-black text-emerald-400">0</span>
+                    <span class="text-lg font-bold text-slate-500">/ 100</span>
+                </div>
+                <div class="mt-3 flex items-center justify-center gap-4 text-xs font-bold text-slate-300">
+                    <span>평균 <strong id="modalAvgScore" class="text-sky-400">0.0</strong>점</span>
+                    <span class="text-slate-700">|</span>
+                    <span>X-RING <strong id="modalXCount" class="text-amber-400">0</strong>회</span>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+                <button id="btnCloseResult" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm transition">
+                    기록 보기
+                </button>
+                <button id="btnRestartFromModal" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition">
+                    새 10발 시작
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 토스트 알림 배너 -->
+    <div id="toastContainer" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2 w-[90%] max-w-md"></div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // ========================
+            // 1. 상수 및 애플리케이션 상태
+            // ========================
+            const MAX_SHOTS = 10;
+
+            const state = {
+                cameraActive: false,
+                facingMode: 'environment', // 기본 후면 카메라
+                stream: null,
+                simMode: true, // 초기엔 카메라 없이도 바로 테스트 가능하도록 활성화
+                isDetecting: false,
+                isAlignMode: false,
+                soundEnabled: true,
+
+                shots: [], // { shotNum, score, isX, normX, normY, distRatio }
+                lastShotTime: 0,
+
+                // 표적지 오버레이 기하 정보 (캔버스 비율 기준 0.0 ~ 1.0)
+                target: {
+                    cxRatio: 0.5,
+                    cyRatio: 0.5,
+                    radiusRatio: 0.40
+                },
+
+                // LaserHIT 2페이지 RELOAD MARK 영역
+                reloadMark: {
+                    enabled: false,
+                    cxRatio: 0.83,
+                    cyRatio: 0.50,
+                    sizeRatio: 0.24
+                },
+
+                // 레이저 감지 파라미터
+                config: {
+                    color: 'red',       // 'red' | 'green' | 'any'
+                    sensitivity: 65,    // 10 ~ 100
+                    cooldownMs: 900,    // 재인식 대기 시간(ms)
+                    useDiffMode: true,  // 이전 프레임 대비 밝기 변화 감지
+                    guideOpacity: 0.65  // 표적지 가이드 투명도
+                },
+
+                // 실시간 감지된 레이저 디버그 표시용 (캔버스 픽셀 좌표)
+                liveLaser: null,
+                // 이전 프레임 픽셀 데이터 (배경 차분용)
+                prevFrameData: null,
+                // 드래그 상태 ('target' | 'reload' | null)
+                dragging: false,
+                dragTarget: null,
+                dragOffsetX: 0,
+                dragOffsetY: 0
+            };
+
+            // ========================
+            // 2. DOM 요소 참조
+            // ========================
+            const stageContainer = document.getElementById('stageContainer');
+            const video = document.getElementById('cameraVideo');
+            const overlayCanvas = document.getElementById('overlayCanvas');
+            const ctx = overlayCanvas.getContext('2d');
+            const hitFlashOverlay = document.getElementById('hitFlashOverlay');
+
+            // 영상 처리용 오프스크린 캔버스 (성능 최적화용 저해상도 버퍼)
+            const procCanvas = document.createElement('canvas');
+            const procCtx = procCanvas.getContext('2d', { willReadFrequently: true });
+
+            const btnCamera = document.getElementById('btnCamera');
+            const iconCamera = document.getElementById('iconCamera');
+            const textCamera = document.getElementById('textCamera');
+            const btnSwitchCam = document.getElementById('btnSwitchCam');
+            const btnSimMode = document.getElementById('btnSimMode');
+            const btnSound = document.getElementById('btnSound');
+            const iconSound = document.getElementById('iconSound');
+            const btnSettings = document.getElementById('btnSettings');
+
+            const btnToggleDetect = document.getElementById('btnToggleDetect');
+            const iconDetect = document.getElementById('iconDetect');
+            const textDetect = document.getElementById('textDetect');
+            const btnAlignMode = document.getElementById('btnAlignMode');
+            const btnReloadMark = document.getElementById('btnReloadMark');
+            const btnUndo = document.getElementById('btnUndo');
+            const btnReset = document.getElementById('btnReset');
+            const alignHint = document.getElementById('alignHint');
+
+            const statusDot = document.getElementById('statusDot');
+            const statusText = document.getElementById('statusText');
+
+            const lastShotLabel = document.getElementById('lastShotLabel');
+            const shotProgressBadge = document.getElementById('shotProgressBadge');
+            const bigScoreValue = document.getElementById('bigScoreValue');
+            const bigScoreSub = document.getElementById('bigScoreSub');
+            const progressBar = document.getElementById('progressBar');
+            const totalScoreDisplay = document.getElementById('totalScoreDisplay');
+            const avgScoreDisplay = document.getElementById('avgScoreDisplay');
+            const xCountDisplay = document.getElementById('xCountDisplay');
+            const shotGrid = document.getElementById('shotGrid');
+
+            // 설정 모달 요소
+            const settingsModal = document.getElementById('settingsModal');
+            const rangeSensitivity = document.getElementById('rangeSensitivity');
+            const valSensitivity = document.getElementById('valSensitivity');
+            const rangeCooldown = document.getElementById('rangeCooldown');
+            const valCooldown = document.getElementById('valCooldown');
+            const rangeOpacity = document.getElementById('rangeOpacity');
+            const valOpacity = document.getElementById('valOpacity');
+            const chkDiffMode = document.getElementById('chkDiffMode');
+            const colorOptBtns = document.querySelectorAll('.color-opt-btn');
+
+            // 결과 모달 요소
+            const resultModal = document.getElementById('resultModal');
+            const modalTotalScore = document.getElementById('modalTotalScore');
+            const modalAvgScore = document.getElementById('modalAvgScore');
+            const modalXCount = document.getElementById('modalXCount');
+            const resultComment = document.getElementById('resultComment');
+
+            const toastContainer = document.getElementById('toastContainer');
+
+            // ========================
+            // 3. 토스트 알림 유틸리티
+            // ========================
+            function showToast(message, type = 'info') {
+                const toast = document.createElement('div');
+                const colorClass =
+                    type === 'error'
+                        ? 'bg-rose-950/95 border-rose-500/50 text-rose-100'
+                        : type === 'success'
+                        ? 'bg-emerald-950/95 border-emerald-500/50 text-emerald-100'
+                        : 'bg-slate-900/95 border-slate-600/70 text-slate-100';
+
+                toast.className = `px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-bold shadow-xl backdrop-blur-md transition-all duration-300 ${colorClass}`;
+                toast.textContent = message;
+                toastContainer.appendChild(toast);
+
+                setTimeout(() => {
+                    toast.style.opacity = '0';
+                    toast.style.transform = 'translateY(8px)';
+                    setTimeout(() => {
+                        if (toast.parentNode) toast.parentNode.removeChild(toast);
+                    }, 300);
+                }, 2600);
+            }
+
+            // ========================
+            // 4. 사운드 합성 (Tone.js + 안전 폴백)
+            // ========================
+            let synth = null;
+            let audioReady = false;
+
+            function initAudio() {
+                if (audioReady || typeof Tone === 'undefined') return;
+                try {
+                    Tone.start();
+                    synth = new Tone.PolySynth(Tone.Synth, {
+                        oscillator: { type: 'triangle' },
+                        envelope: { attack: 0.005, decay: 0.12, sustain: 0.05, release: 0.25 }
+                    }).toDestination();
+                    synth.volume.value = -6;
+                    audioReady = true;
+                } catch (e) {
+                    // 오디오 초기화 실패 시 무음으로 안전하게 무시
+                }
+            }
+
+            function playShotSound(score, isX) {
+                if (!state.soundEnabled) return;
+                initAudio();
+                try {
+                    if (!synth || typeof Tone === 'undefined') return;
+                    const now = Tone.now();
+                    if (isX) {
+                        synth.triggerAttackRelease('C6', '16n', now);
+                        synth.triggerAttackRelease('G6', '8n', now + 0.07);
+                    } else if (score >= 9) {
+                        synth.triggerAttackRelease('A5', '16n', now);
+                    } else if (score >= 7) {
+                        synth.triggerAttackRelease('F5', '16n', now);
+                    } else if (score >= 1) {
+                        synth.triggerAttackRelease('C5', '16n', now);
+                    } else {
+                        synth.triggerAttackRelease('G3', '8n', now);
+                    }
+                } catch (e) {}
+            }
+
+            function playCompleteSound() {
+                if (!state.soundEnabled) return;
+                initAudio();
+                try {
+                    if (!synth || typeof Tone === 'undefined') return;
+                    const now = Tone.now();
+                    synth.triggerAttackRelease('C5', '16n', now + 0.1);
+                    synth.triggerAttackRelease('E5', '16n', now + 0.22);
+                    synth.triggerAttackRelease('G5', '16n', now + 0.34);
+                    synth.triggerAttackRelease(['C6', 'E6'], '4n', now + 0.46);
+                } catch (e) {}
+            }
+
+            function playReloadSound() {
+                if (!state.soundEnabled) return;
+                initAudio();
+                try {
+                    if (!synth || typeof Tone === 'undefined') return;
+                    const now = Tone.now();
+                    synth.triggerAttackRelease('D5', '32n', now);
+                    synth.triggerAttackRelease('A5', '16n', now + 0.08);
+                } catch (e) {}
+            }
+
+            // ========================
+            // 5. 카메라 제어 (안전한 예외 처리)
+            // ========================
+            async function startCamera() {
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    showToast('이 브라우저/환경에서는 카메라를 사용할 수 없습니다. 터치 테스트 모드를 이용해 주세요.', 'error');
+                    return;
+                }
+
+                stopCamera(false);
+
+                try {
+                    let stream = null;
+                    try {
+                        stream = await navigator.mediaDevices.getUserMedia({
+                            video: {
+                                facingMode: { ideal: state.facingMode },
+                                width: { ideal: 1280 },
+                                height: { ideal: 720 }
+                            },
+                            audio: false
+                        });
+                    } catch (constraintErr) {
+                        // 세부 제약 실패 시 기본 카메라로 폴백
+                        stream = await navigator.mediaDevices.getUserMedia({
+                            video: true,
+                            audio: false
+                        });
+                    }
+
+                    state.stream = stream;
+                    video.srcObject = stream;
+                    video.classList.remove('hidden');
+                    await video.play();
+
+                    state.cameraActive = true;
+                    state.simMode = false;
+                    state.prevFrameData = null;
+
+                    btnSwitchCam.classList.remove('hidden');
+                    iconCamera.className = 'fa-solid fa-video-slash';
+                    textCamera.textContent = '카메라 끄기';
+                    btnCamera.className = 'px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-md transition active:scale-95';
+
+                    updateStatusUI();
+                    showToast('카메라가 켜졌습니다. 표적지를 맞춘 뒤 [사격 인식 시작]을 누르세요.', 'success');
+                } catch (err) {
+                    let msg = '카메라를 시작할 수 없습니다.';
+                    if (err && err.name === 'NotAllowedError') {
+                        msg = '카메라 권한이 거부되었습니다. 브라우저 설정에서 카메라를 허용해 주세요.';
+                    } else if (err && err.name === 'NotFoundError') {
+                        msg = '연결된 카메라를 찾을 수 없습니다. 터치 테스트 모드로 사용해 주세요.';
+                    } else if (err && err.name === 'NotReadableError') {
+                        msg = '다른 앱에서 카메라를 사용 중입니다.';
+                    }
+                    showToast(msg, 'error');
+                    stopCamera(false);
+                }
+            }
+
+            function stopCamera(showNotice = true) {
+                if (state.stream) {
+                    state.stream.getTracks().forEach(track => {
+                        try { track.stop(); } catch (e) {}
+                    });
+                    state.stream = null;
+                }
+                video.srcObject = null;
+                video.classList.add('hidden');
+                state.cameraActive = false;
+                state.isDetecting = false;
+                state.prevFrameData = null;
+                state.liveLaser = null;
+
+                btnSwitchCam.classList.add('hidden');
+                iconCamera.className = 'fa-solid fa-video';
+                textCamera.textContent = '카메라 켜기';
+                btnCamera.className = 'px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-md transition active:scale-95';
+
+                updateStatusUI();
+                if (showNotice) {
+                    showToast('카메라가 꺼졌습니다. 터치 테스트 모드로 전환됩니다.');
+                }
+            }
+
+            // ========================
+            // 6. 캔버스 리사이즈 및 기하 계산
+            // ========================
+            function resizeCanvas() {
+                const rect = stageContainer.getBoundingClientRect();
+                const w = Math.max(1, Math.floor(rect.width));
+                const h = Math.max(1, Math.floor(rect.height));
+
+                if (overlayCanvas.width !== w || overlayCanvas.height !== h) {
+                    overlayCanvas.width = w;
+                    overlayCanvas.height = h;
+                }
+
+                // 영상 분석용 오프스크린 캔버스 크기 설정 (최대 가로 320px로 유지해 초고속 처리)
+                const scale = Math.min(1, 320 / w);
+                const pw = Math.max(64, Math.floor(w * scale));
+                const ph = Math.max(48, Math.floor(h * scale));
+                if (procCanvas.width !== pw || procCanvas.height !== ph) {
+                    procCanvas.width = pw;
+                    procCanvas.height = ph;
+                    state.prevFrameData = null; // 크기 변경 시 배경 버퍼 초기화 (RangeError 방지)
+                }
+            }
+
+            function getTargetGeometry() {
+                const w = overlayCanvas.width || 1;
+                const h = overlayCanvas.height || 1;
+                const minDim = Math.min(w, h);
+                return {
+                    cx: w * state.target.cxRatio,
+                    cy: h * state.target.cyRatio,
+                    r: minDim * state.target.radiusRatio
+                };
+            }
+
+            function getReloadGeometry() {
+                const w = overlayCanvas.width || 1;
+                const h = overlayCanvas.height || 1;
+                const minDim = Math.min(w, h);
+                const size = minDim * state.reloadMark.sizeRatio;
+                const cx = w * state.reloadMark.cxRatio;
+                const cy = h * state.reloadMark.cyRatio;
+                return {
+                    cx,
+                    cy,
+                    size,
+                    x: cx - size / 2,
+                    y: cy - size / 2
+                };
+            }
+
+            // 구형 브라우저 호환 둥근 사각형 그리기 헬퍼
+            function drawRoundedRect(context, x, y, width, height, radius) {
+                const r = Math.min(radius, width / 2, height / 2);
+                context.beginPath();
+                context.moveTo(x + r, y);
+                context.arcTo(x + width, y, x + width, y + height, r);
+                context.arcTo(x + width, y + height, x, y + height, r);
+                context.arcTo(x, y + height, x, y, r);
+                context.arcTo(x, y, x + width, y, r);
+                context.closePath();
+            }
+
+            // ========================
+            // 7. 표적지 렌더링 & 탄착점 그리기
+            // ========================
+            function drawTargetAndShots() {
+                const w = overlayCanvas.width;
+                const h = overlayCanvas.height;
+                if (w <= 1 || h <= 1) return;
+
+                ctx.clearRect(0, 0, w, h);
+
+                // 시뮬레이션 모드(카메라 꺼짐)일 때는 어두운 배경 표적지 판 그리기
+                if (!state.cameraActive) {
+                    ctx.fillStyle = '#1e293b';
+                    ctx.fillRect(0, 0, w, h);
+                }
+
+                const { cx, cy, r } = getTargetGeometry();
+                const opacity = state.cameraActive ? state.config.guideOpacity : 0.95;
+
+                ctx.save();
+                ctx.globalAlpha = opacity;
+
+                // LaserHIT 25M 표적지 4개 모서리 정렬 마커 ("25M" 박스)
+                const markerSize = r * 0.255;
+                const cornerOffset = r - markerSize;
+                const corners = [
+                    { x: cx - r, y: cy - r },
+                    { x: cx + cornerOffset, y: cy - r },
+                    { x: cx - r, y: cy + cornerOffset },
+                    { x: cx + cornerOffset, y: cy + cornerOffset }
+                ];
+                corners.forEach(c => {
+                    ctx.fillStyle = state.cameraActive ? 'rgba(255, 255, 255, 0.14)' : '#ffffff';
+                    ctx.fillRect(c.x, c.y, markerSize, markerSize);
+                    ctx.strokeStyle = state.cameraActive ? 'rgba(255, 255, 255, 0.8)' : '#0f172a';
+                    ctx.lineWidth = Math.max(1.5, r * 0.014);
+                    ctx.strokeRect(c.x, c.y, markerSize, markerSize);
+
+                    ctx.fillStyle = state.cameraActive ? 'rgba(255, 255, 255, 0.9)' : '#0f172a';
+                    ctx.font = `900 ${Math.max(8, Math.round(markerSize * 0.34))}px "Noto Sans KR", sans-serif`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('25M', c.x + markerSize / 2, c.y + markerSize * 0.52);
+                });
+
+                // 사격 표적지 (ISSF 25m/50m 권총 규격: 1~10점 등간격 동심원, 7~10점 흑점)
+                for (let ring = 1; ring <= 10; ring++) {
+                    const ringRadius = r * ((11 - ring) / 10);
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, ringRadius, 0, Math.PI * 2);
+
+                    if (ring === 1) {
+                        ctx.fillStyle = state.cameraActive ? 'rgba(255, 255, 255, 0.10)' : '#f8fafc';
+                        ctx.fill();
+                    } else if (ring === 7) {
+                        ctx.fillStyle = state.cameraActive ? 'rgba(15, 23, 42, 0.58)' : '#111827';
+                        ctx.fill();
+                    }
+
+                    ctx.lineWidth = Math.max(1, r * 0.008);
+                    if (ring >= 7) {
+                        ctx.strokeStyle = state.cameraActive ? 'rgba(255, 255, 255, 0.78)' : '#e2e8f0';
+                    } else {
+                        ctx.strokeStyle = state.cameraActive ? 'rgba(255, 255, 255, 0.65)' : '#1e293b';
+                    }
+                    ctx.stroke();
+
+                    // 점수 숫자 표기 (1~9점 상하좌우)
+                    if (ring <= 9) {
+                        const midRadius = r * ((10.5 - ring) / 10);
+                        const fontSize = Math.max(9, Math.round(r * 0.068));
+                        ctx.font = `700 ${fontSize}px "Inter", sans-serif`;
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillStyle = ring >= 7
+                            ? '#f8fafc'
+                            : (state.cameraActive ? 'rgba(255, 255, 255, 0.85)' : '#0f172a');
+
+                        ctx.fillText(String(ring), cx, cy - midRadius);
+                        ctx.fillText(String(ring), cx, cy + midRadius);
+                        ctx.fillText(String(ring), cx - midRadius, cy);
+                        ctx.fillText(String(ring), cx + midRadius, cy);
+                    }
+                }
+
+                // 중앙 X-Ring (10점 원의 절반 크기)
+                ctx.beginPath();
+                ctx.arc(cx, cy, r * 0.05, 0, Math.PI * 2);
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = Math.max(1.2, r * 0.009);
+                ctx.stroke();
+
+                // 중심 십자선
+                ctx.beginPath();
+                ctx.moveTo(cx - 5, cy);
+                ctx.lineTo(cx + 5, cy);
+                ctx.moveTo(cx, cy - 5);
+                ctx.lineTo(cx, cy + 5);
+                ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+                ctx.lineWidth = 1.2;
+                ctx.stroke();
+
+                // 표적지 맞추기 모드일 때 바깥 테두리 강조
+                if (state.isAlignMode) {
+                    ctx.beginPath();
+                    ctx.setLineDash([8, 6]);
+                    ctx.arc(cx, cy, r + 4, 0, Math.PI * 2);
+                    ctx.strokeStyle = '#ef4444';
+                    ctx.lineWidth = 3;
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+
+                // LaserHIT 2페이지 RELOAD MARK 가이드 그리기 (활성화 시)
+                if (state.reloadMark.enabled) {
+                    const rm = getReloadGeometry();
+                    const rad = rm.size * 0.12;
+
+                    ctx.save();
+                    drawRoundedRect(ctx, rm.x, rm.y, rm.size, rm.size, rad);
+                    ctx.fillStyle = state.cameraActive ? 'rgba(15, 23, 42, 0.50)' : '#111827';
+                    ctx.fill();
+                    ctx.lineWidth = state.isAlignMode ? 3 : 2;
+                    if (state.isAlignMode) ctx.setLineDash([6, 4]);
+                    ctx.strokeStyle = state.isAlignMode ? '#38bdf8' : 'rgba(56, 189, 248, 0.85)';
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+
+                    ctx.fillStyle = '#e0f2fe';
+                    ctx.font = `900 ${Math.max(9, Math.round(rm.size * 0.13))}px "Noto Sans KR", sans-serif`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('RELOAD MARK', rm.cx, rm.y + rm.size * 0.18);
+
+                    ctx.beginPath();
+                    ctx.arc(rm.cx, rm.cy + rm.size * 0.04, rm.size * 0.18, 0, Math.PI * 2);
+                    ctx.strokeStyle = 'rgba(224, 242, 254, 0.85)';
+                    ctx.lineWidth = Math.max(2, rm.size * 0.035);
+                    ctx.stroke();
+
+                    ctx.beginPath();
+                    ctx.arc(rm.cx, rm.cy + rm.size * 0.04, rm.size * 0.05, 0, Math.PI * 2);
+                    ctx.fillStyle = '#38bdf8';
+                    ctx.fill();
+
+                    ctx.fillStyle = '#7dd3fc';
+                    ctx.font = `700 ${Math.max(8, Math.round(rm.size * 0.095))}px "Noto Sans KR", sans-serif`;
+                    ctx.fillText('사격 시 초기화', rm.cx, rm.y + rm.size * 0.86);
+                    ctx.restore();
+                }
+
+                ctx.restore();
+
+                // 실시간 감지 중인 레이저 포인트 표시
+                if (state.liveLaser && state.cameraActive) {
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.arc(state.liveLaser.x, state.liveLaser.y, 12, 0, Math.PI * 2);
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.lineWidth = 2.5;
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // 기록된 탄착점 그리기 (표적지 상대 좌표 기준)
+                state.shots.forEach((shot, index) => {
+                    const sx = cx + shot.normX * r;
+                    const sy = cy + shot.normY * r;
+                    const isLatest = index === state.shots.length - 1;
+                    const dotRadius = Math.max(7, r * 0.048);
+
+                    ctx.save();
+                    if (isLatest) {
+                        // 가장 최근 탄착점 외곽 링 강조
+                        ctx.beginPath();
+                        ctx.arc(sx, sy, dotRadius + 5, 0, Math.PI * 2);
+                        ctx.strokeStyle = 'rgba(239, 68, 68, 0.85)';
+                        ctx.lineWidth = 2.5;
+                        ctx.stroke();
+                    }
+
+                    ctx.beginPath();
+                    ctx.arc(sx, sy, dotRadius, 0, Math.PI * 2);
+                    ctx.fillStyle = isLatest ? '#ef4444' : '#f59e0b';
+                    ctx.fill();
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 1.8;
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = `900 ${Math.max(9, Math.round(dotRadius * 1.15))}px "Inter", sans-serif`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(String(shot.shotNum), sx, sy + 0.5);
+                    ctx.restore();
+                });
+            }
+
+            // ========================
+            // 8. 실시간 영상 레이저 감지 엔진
+            // ========================
+            function processVideoFrame() {
+                if (!state.cameraActive || video.readyState < 2) return;
+                const vw = video.videoWidth;
+                const vh = video.videoHeight;
+                if (!vw || !vh) return;
+
+                const pw = procCanvas.width;
+                const ph = procCanvas.height;
+                if (pw <= 1 || ph <= 1) return;
+
+                // video object-cover 비율에 맞춰 크롭 좌표 계산
+                const canvasRatio = overlayCanvas.width / overlayCanvas.height;
+                const videoRatio = vw / vh;
+                let sx = 0, sy = 0, sw = vw, sh = vh;
+                if (videoRatio > canvasRatio) {
+                    sw = vh * canvasRatio;
+                    sx = (vw - sw) / 2;
+                } else {
+                    sh = vw / canvasRatio;
+                    sy = (vh - sh) / 2;
+                }
+
+                procCtx.drawImage(video, sx, sy, sw, sh, 0, 0, pw, ph);
+                const frame = procCtx.getImageData(0, 0, pw, ph);
+                const data = frame.data;
+
+                // 감지 모드가 꺼져 있으면 배경 프레임만 최신화
+                const waitingForReloadOnly = (state.shots.length >= MAX_SHOTS && state.reloadMark.enabled);
+                if ((!state.isDetecting && !waitingForReloadOnly) || (state.shots.length >= MAX_SHOTS && !state.reloadMark.enabled)) {
+                    if (!state.prevFrameData || state.prevFrameData.length !== data.length) {
+                        state.prevFrameData = new Uint8ClampedArray(data);
+                    } else {
+                        state.prevFrameData.set(data);
+                    }
+                    state.liveLaser = null;
+                    return;
+                }
+
+                // 이전 프레임 버퍼 초기화 또는 크기 변경 대응
+                if (!state.prevFrameData || state.prevFrameData.length !== data.length) {
+                    state.prevFrameData = new Uint8ClampedArray(data);
+                    return;
+                }
+
+                // ROI (표적지 영역 + RELOAD 마크 영역) 계산
+                const roiCx = pw * state.target.cxRatio;
+                const roiCy = ph * state.target.cyRatio;
+                const roiR = Math.min(pw, ph) * state.target.radiusRatio * 1.25;
+                let minX = Math.floor(roiCx - roiR);
+                let maxX = Math.ceil(roiCx + roiR);
+                let minY = Math.floor(roiCy - roiR);
+                let maxY = Math.ceil(roiCy + roiR);
+
+                if (state.reloadMark.enabled) {
+                    const rmSize = Math.min(pw, ph) * state.reloadMark.sizeRatio;
+                    const rmCx = pw * state.reloadMark.cxRatio;
+                    const rmCy = ph * state.reloadMark.cyRatio;
+                    if (waitingForReloadOnly) {
+                        minX = Math.floor(rmCx - rmSize / 2);
+                        maxX = Math.ceil(rmCx + rmSize / 2);
+                        minY = Math.floor(rmCy - rmSize / 2);
+                        maxY = Math.ceil(rmCy + rmSize / 2);
+                    } else {
+                        minX = Math.min(minX, Math.floor(rmCx - rmSize / 2));
+                        maxX = Math.max(maxX, Math.ceil(rmCx + rmSize / 2));
+                        minY = Math.min(minY, Math.floor(rmCy - rmSize / 2));
+                        maxY = Math.max(maxY, Math.ceil(rmCy + rmSize / 2));
+                    }
+                }
+
+                minX = Math.max(0, minX);
+                maxX = Math.min(pw - 1, maxX);
+                minY = Math.max(0, minY);
+                maxY = Math.min(ph - 1, maxY);
+
+                const colorMode = state.config.color;
+                const useDiff = state.config.useDiffMode;
+                // 민감도(10~100)를 임계값으로 변환 (높을수록 임계값 낮아짐)
+                const threshold = 245 - state.config.sensitivity * 1.45;
+                const diffThreshold = 115 - state.config.sensitivity * 0.8;
+
+                let matchCount = 0;
+                let sumX = 0;
+                let sumY = 0;
+                let sumWeight = 0;
+                const prev = state.prevFrameData;
+
+                for (let y = minY; y <= maxY; y++) {
+                    const rowOffset = y * pw * 4;
+                    for (let x = minX; x <= maxX; x++) {
+                        const i = rowOffset + x * 4;
+                        const r = data[i];
+                        const g = data[i + 1];
+                        const b = data[i + 2];
+
+                        let colorScore = 0;
+                        if (colorMode === 'red') {
+                            // 빨간색 레이저 (중심이 하얗게 포화되는 경우도 포함)
+                            const redDominance = r - Math.max(g, b) * 0.55;
+                            const isHotWhite = (r > 235 && g > 200 && b > 180);
+                            colorScore = isHotWhite ? r : redDominance;
+                        } else if (colorMode === 'green') {
+                            const greenDominance = g - Math.max(r, b) * 0.55;
+                            const isHotWhite = (g > 235 && r > 200 && b > 180);
+                            colorScore = isHotWhite ? g : greenDominance;
+                        } else {
+                            // 고휘도 전체
+                            colorScore = (r + g + b) / 3;
+                        }
+
+                        if (colorScore >= threshold) {
+                            let passed = true;
+                            if (useDiff) {
+                                const pr = prev[i];
+                                const pg = prev[i + 1];
+                                const pb = prev[i + 2];
+                                const diff = (r - pr) + (g - pg) + (b - pb);
+                                if (diff < diffThreshold) {
+                                    passed = false;
+                                }
+                            }
+                            if (passed) {
+                                matchCount++;
+                                const wVal = colorScore - threshold + 1;
+                                sumX += x * wVal;
+                                sumY += y * wVal;
+                                sumWeight += wVal;
+                            }
+                        }
+                    }
+                }
+
+                // 레이저 점 크기 범위 확인 (너무 넓으면 조명 변화/카메라 흔들림으로 간주)
+                const maxLaserPixels = Math.max(40, (pw * ph) * 0.025);
+
+                if (matchCount >= 2 && matchCount <= maxLaserPixels && sumWeight > 0) {
+                    const hitPx = sumX / sumWeight;
+                    const hitPy = sumY / sumWeight;
+                    const hitX = (hitPx / pw) * overlayCanvas.width;
+                    const hitY = (hitPy / ph) * overlayCanvas.height;
+
+                    state.liveLaser = { x: hitX, y: hitY };
+
+                    const now = performance.now();
+                    if (now - state.lastShotTime >= state.config.cooldownMs) {
+                        state.lastShotTime = now;
+                        if (isInsideReloadMark(hitX, hitY)) {
+                            triggerReloadByLaser();
+                        } else if (!waitingForReloadOnly) {
+                            registerShot(hitX, hitY);
+                        }
+                    }
+                } else {
+                    state.liveLaser = null;
+                    // 서서히 배경 프레임 갱신 (조명 변화 적응)
+                    if (matchCount > maxLaserPixels) {
+                        prev.set(data);
+                    } else {
+                        for (let i = 0; i < data.length; i += 4) {
+                            prev[i] = prev[i] * 0.88 + data[i] * 0.12;
+                            prev[i + 1] = prev[i + 1] * 0.88 + data[i + 1] * 0.12;
+                            prev[i + 2] = prev[i + 2] * 0.88 + data[i + 2] * 0.12;
+                        }
+                    }
+                }
+            }
+
+            function isInsideReloadMark(canvasX, canvasY) {
+                if (!state.reloadMark.enabled) return false;
+                const rm = getReloadGeometry();
+                return (
+                    canvasX >= rm.x &&
+                    canvasX <= rm.x + rm.size &&
+                    canvasY >= rm.y &&
+                    canvasY <= rm.y + rm.size
+                );
+            }
+
+            function triggerReloadByLaser() {
+                playReloadSound();
+                triggerHitEffect();
+                resultModal.classList.add('hidden');
+                resultModal.classList.remove('flex');
+                state.shots = [];
+                state.isDetecting = true;
+                state.prevFrameData = null;
+                updateScoreboardUI(null);
+                updateStatusUI();
+                showToast('RELOAD 마크 명중! 새 10발 사격을 시작합니다.', 'success');
+            }
+
+            // ========================
+            // 9. 점수 계산 및 사격 기록
+            // ========================
+            function registerShot(canvasX, canvasY) {
+                if (state.shots.length >= MAX_SHOTS) {
+                    showToast('10발 사격이 완료되었습니다. [초기화] 후 다시 시작하세요.');
+                    return;
+                }
+
+                const { cx, cy, r } = getTargetGeometry();
+                const dx = canvasX - cx;
+                const dy = canvasY - cy;
+                const dist = Math.hypot(dx, dy);
+                const distRatio = dist / r; // 0.0 (정중앙) ~ 1.0 (1점 외곽선)
+
+                let score = 0;
+                let isX = false;
+
+                if (distRatio <= 1.0) {
+                    // 10등분 동심원 (0.0~0.1 -> 10점, 0.1~0.2 -> 9점, ..., 0.9~1.0 -> 1점)
+                    const ringIndex = Math.min(9, Math.floor(distRatio * 10));
+                    score = 10 - ringIndex;
+                    if (distRatio <= 0.05) {
+                        isX = true;
+                    }
+                } else {
+                    score = 0; // MISS
+                }
+
+                const shotRecord = {
+                    shotNum: state.shots.length + 1,
+                    score,
+                    isX,
+                    normX: dx / r,
+                    normY: dy / r,
+                    distRatio
+                };
+
+                state.shots.push(shotRecord);
+                playShotSound(score, isX);
+                triggerHitEffect();
+                updateScoreboardUI(shotRecord);
+
+                if (state.shots.length >= MAX_SHOTS) {
+                    state.isDetecting = false;
+                    updateStatusUI();
+                    playCompleteSound();
+                    setTimeout(showResultModal, 550);
+                }
+            }
+
+            function triggerHitEffect() {
+                hitFlashOverlay.classList.remove('animate-hit-flash');
+                void hitFlashOverlay.offsetWidth; // 리플로우 강제
+                hitFlashOverlay.classList.add('animate-hit-flash');
+            }
+
+            // ========================
+            // 10. UI 업데이트
+            // ========================
+            function updateScoreboardUI(latestShot) {
+                const count = state.shots.length;
+                const total = state.shots.reduce((acc, s) => acc + s.score, 0);
+                const avg = count > 0 ? (total / count).toFixed(1) : '0.0';
+                const xCount = state.shots.filter(s => s.isX).length;
+
+                shotProgressBadge.textContent = `${count} / ${MAX_SHOTS} 발`;
+                progressBar.style.width = `${(count / MAX_SHOTS) * 100}%`;
+                totalScoreDisplay.textContent = String(total);
+                avgScoreDisplay.textContent = avg;
+                xCountDisplay.textContent = String(xCount);
+                btnUndo.disabled = count === 0;
+
+                // 대형 점수판 갱신
+                if (latestShot) {
+                    lastShotLabel.textContent = `${latestShot.shotNum}번째 사격 결과`;
+                    bigScoreValue.textContent = latestShot.score === 0 ? 'MISS' : (latestShot.isX ? '10X' : String(latestShot.score));
+
+                    bigScoreValue.className = 'text-7xl sm:text-8xl lg:text-[6.8rem] font-black leading-none tracking-tighter animate-score-pop ';
+                    if (latestShot.isX) {
+                        bigScoreValue.className += 'text-amber-400 drop-shadow-[0_0_25px_rgba(251,191,36,0.45)]';
+                        bigScoreSub.textContent = 'PERFECT X-RING! 정중앙 명중!';
+                        bigScoreSub.className = 'mt-2 text-xs sm:text-sm font-black text-amber-300 h-5';
+                    } else if (latestShot.score >= 9) {
+                        bigScoreValue.className += 'text-emerald-400 drop-shadow-[0_0_20px_rgba(52,211,153,0.4)]';
+                        bigScoreSub.textContent = '훌륭한 조준입니다!';
+                        bigScoreSub.className = 'mt-2 text-xs sm:text-sm font-bold text-emerald-300 h-5';
+                    } else if (latestShot.score >= 7) {
+                        bigScoreValue.className += 'text-sky-400';
+                        bigScoreSub.textContent = '흑점(7~10점) 영역 명중';
+                        bigScoreSub.className = 'mt-2 text-xs sm:text-sm font-bold text-sky-300 h-5';
+                    } else if (latestShot.score >= 1) {
+                        bigScoreValue.className += 'text-slate-200';
+                        bigScoreSub.textContent = `${latestShot.score}점 명중`;
+                        bigScoreSub.className = 'mt-2 text-xs sm:text-sm font-bold text-slate-300 h-5';
+                    } else {
+                        bigScoreValue.className += 'text-rose-500 text-6xl sm:text-7xl';
+                        bigScoreSub.textContent = '표적지 밖 (0점)';
+                        bigScoreSub.className = 'mt-2 text-xs sm:text-sm font-bold text-rose-400 h-5';
+                    }
+                } else {
+                    lastShotLabel.textContent = 'CURRENT SHOT';
+                    bigScoreValue.textContent = '--';
+                    bigScoreValue.className = 'text-7xl sm:text-8xl lg:text-[7rem] font-black leading-none tracking-tighter text-slate-600';
+                    bigScoreSub.textContent = '사격을 시작하세요';
+                    bigScoreSub.className = 'mt-2 text-xs sm:text-sm font-bold text-slate-400 h-5';
+                }
+
+                // 10발 개별 슬롯 렌더링
+                shotGrid.innerHTML = '';
+                for (let i = 0; i < MAX_SHOTS; i++) {
+                    const s = state.shots[i];
+                    const cell = document.createElement('div');
+                    if (s) {
+                        const isLatest = i === count - 1;
+                        const borderClass = isLatest
+                            ? 'border-red-500 bg-red-950/35 shadow-md shadow-red-950/50'
+                            : 'border-slate-700 bg-slate-800/75';
+                        const scoreColor = s.isX
+                            ? 'text-amber-400'
+                            : s.score >= 9
+                            ? 'text-emerald-400'
+                            : s.score >= 7
+                            ? 'text-sky-300'
+                            : s.score === 0
+                            ? 'text-rose-400'
+                            : 'text-slate-100';
+
+                        cell.className = `rounded-xl border p-2 flex flex-col items-center justify-center transition ${borderClass}`;
+                        cell.innerHTML = `
+                            <span class="text-[10px] font-bold text-slate-400">#${i + 1}</span>
+                            <span class="text-lg sm:text-xl font-black leading-tight ${scoreColor}">${s.score === 0 ? 'M' : (s.isX ? '10X' : s.score)}</span>
+                        `;
+                    } else {
+                        const isNext = i === count;
+                        cell.className = `rounded-xl border p-2 flex flex-col items-center justify-center ${
+                            isNext ? 'border-slate-600 border-dashed bg-slate-800/35' : 'border-slate-800 bg-slate-950/50'
+                        }`;
+                        cell.innerHTML = `
+                            <span class="text-[10px] font-bold text-slate-500">#${i + 1}</span>
+                            <span class="text-lg sm:text-xl font-black leading-tight text-slate-700">-</span>
+                        `;
+                    }
+                    shotGrid.appendChild(cell);
+                }
+            }
+
+            function updateStatusUI() {
+                if (state.isAlignMode) {
+                    statusDot.className = 'w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse';
+                    statusText.textContent = '표적지 맞추기 모드 (드래그 & +/- 조절)';
+                } else if (state.cameraActive && state.isDetecting) {
+                    statusDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping';
+                    statusText.textContent = '실시간 레이저 인식 중... 사격하세요!';
+                } else if (state.cameraActive) {
+                    statusDot.className = 'w-2.5 h-2.5 rounded-full bg-sky-400';
+                    statusText.textContent = state.shots.length >= MAX_SHOTS
+                        ? '10발 사격 완료 (초기화 또는 RELOAD 사격)'
+                        : '카메라 대기 중 · [사격 인식 시작]을 누르세요';
+                } else {
+                    statusDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
+                    statusText.textContent = '터치 테스트 모드 (표적지를 클릭/터치하세요)';
+                }
+
+                // 감지 버튼 상태
+                if (state.isDetecting) {
+                    iconDetect.className = 'fa-solid fa-pause';
+                    textDetect.textContent = '인식 일시정지';
+                    btnToggleDetect.className = 'flex-1 sm:flex-initial px-4 sm:px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg transition active:scale-95';
+                } else {
+                    iconDetect.className = 'fa-solid fa-play';
+                    textDetect.textContent = '사격 인식 시작';
+                    btnToggleDetect.className = 'flex-1 sm:flex-initial px-4 sm:flex-initial sm:px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-900/30 transition active:scale-95';
+                }
+
+                // 표적지 맞추기 버튼
+                if (state.isAlignMode) {
+                    btnAlignMode.className = 'px-3.5 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 transition active:scale-95';
+                    alignHint.classList.remove('hidden');
+                } else {
+                    btnAlignMode.className = 'px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs sm:text-sm flex items-center gap-1.5 transition active:scale-95';
+                    alignHint.classList.add('hidden');
+                }
+
+                // RELOAD 마크 버튼
+                if (state.reloadMark.enabled) {
+                    btnReloadMark.className = 'px-3.5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 transition active:scale-95';
+                } else {
+                    btnReloadMark.className = 'px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs sm:text-sm flex items-center gap-1.5 transition active:scale-95';
+                }
+            }
+
+            function showResultModal() {
+                const total = state.shots.reduce((acc, s) => acc + s.score, 0);
+                const avg = (total / MAX_SHOTS).toFixed(1);
+                const xCount = state.shots.filter(s => s.isX).length;
+
+                modalTotalScore.textContent = String(total);
+                modalAvgScore.textContent = avg;
+                modalXCount.textContent = String(xCount);
+
+                if (total >= 95) {
+                    resultComment.textContent = '국가대표급 명사수입니다! 놀라운 집중력이에요.';
+                } else if (total >= 85) {
+                    resultComment.textContent = '매우 우수한 성적입니다! 안정적인 조준이 돋보입니다.';
+                } else if (total >= 70) {
+                    resultComment.textContent = '좋은 기록입니다! 호흡을 조금만 더 가다듬어 보세요.';
+                } else {
+                    resultComment.textContent = '수고하셨습니다! 영점과 자세를 확인하고 다시 도전해 보세요.';
+                }
+
+                resultModal.classList.remove('hidden');
+                resultModal.classList.add('flex');
+            }
+
+            function syncColorOptionButtons() {
+                colorOptBtns.forEach(btn => {
+                    const active = btn.dataset.color === state.config.color;
+                    btn.className = active
+                        ? 'color-opt-btn py-2 rounded-xl border border-red-500 bg-red-600/25 text-white text-xs font-bold transition'
+                        : 'color-opt-btn py-2 rounded-xl border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 text-xs font-bold transition';
+                });
+            }
+
+            // ========================
+            // 11. 이벤트 리스너 바인딩
+            // ========================
+            btnCamera.addEventListener('click', () => {
+                initAudio();
+                if (state.cameraActive) {
+                    stopCamera(true);
+                } else {
+                    startCamera();
+                }
+            });
+
+            btnSwitchCam.addEventListener('click', () => {
+                state.facingMode = state.facingMode === 'environment' ? 'user' : 'environment';
+                if (state.cameraActive) {
+                    startCamera();
+                }
+            });
+
+            btnSimMode.addEventListener('click', () => {
+                initAudio();
+                if (state.cameraActive) {
+                    stopCamera(false);
+                }
+                state.simMode = true;
+                state.isAlignMode = false;
+                updateStatusUI();
+                showToast('터치 테스트 모드입니다. 표적지를 직접 클릭/터치해 보세요.');
+            });
+
+            btnSound.addEventListener('click', () => {
+                state.soundEnabled = !state.soundEnabled;
+                iconSound.className = state.soundEnabled ? 'fa-solid fa-volume-high' : 'fa-solid fa-volume-xmark text-slate-500';
+                showToast(state.soundEnabled ? '효과음이 켜졌습니다.' : '효과음이 꺼졌습니다.');
+            });
+
+            btnToggleDetect.addEventListener('click', () => {
+                initAudio();
+                if (state.shots.length >= MAX_SHOTS) {
+                    showToast('10발 사격이 완료되었습니다. [초기화]를 눌러 새로 시작하세요.');
+                    return;
+                }
+                if (!state.cameraActive) {
+                    showToast('카메라가 꺼져 있습니다. [카메라 켜기]를 누르거나 표적지를 직접 터치하세요.');
+                    return;
+                }
+                state.isAlignMode = false;
+                state.isDetecting = !state.isDetecting;
+                state.prevFrameData = null;
+                updateStatusUI();
+            });
+
+            btnAlignMode.addEventListener('click', () => {
+                state.isAlignMode = !state.isAlignMode;
+                if (state.isAlignMode) {
+                    state.isDetecting = false;
+                }
+                updateStatusUI();
+            });
+
+            btnReloadMark.addEventListener('click', () => {
+                state.reloadMark.enabled = !state.reloadMark.enabled;
+                if (state.reloadMark.enabled) {
+                    if (Math.abs(state.target.cxRatio - 0.5) < 0.05) {
+                        state.target.cxRatio = 0.36;
+                        state.target.radiusRatio = Math.min(state.target.radiusRatio, 0.36);
+                    }
+                    showToast('RELOAD 마크 활성화! 마크에 레이저를 쏘면 10발이 자동 초기화됩니다.', 'success');
+                } else {
+                    showToast('RELOAD 마크가 숨겨졌습니다.');
+                }
+                updateStatusUI();
+            });
+
+            btnUndo.addEventListener('click', () => {
+                if (state.shots.length === 0) return;
+                state.shots.pop();
+                const latest = state.shots.length > 0 ? state.shots[state.shots.length - 1] : null;
+                updateScoreboardUI(latest);
+                updateStatusUI();
+                showToast('직전 1발 기록을 취소했습니다.');
+            });
+
+            function resetAllShots() {
+                state.shots = [];
+                state.prevFrameData = null;
+                resultModal.classList.add('hidden');
+                resultModal.classList.remove('flex');
+                updateScoreboardUI(null);
+                updateStatusUI();
+                showToast('10발 기록이 초기화되었습니다.');
+            }
+
+            btnReset.addEventListener('click', resetAllShots);
+
+            // 표적지 크기/위치 조절 버튼
+            document.getElementById('btnZoomIn').addEventListener('click', () => {
+                state.target.radiusRatio = Math.min(0.49, state.target.radiusRatio + 0.025);
+                if (state.reloadMark.enabled) {
+                    state.reloadMark.sizeRatio = Math.min(0.45, state.reloadMark.sizeRatio + 0.015);
+                }
+            });
+
+            document.getElementById('btnZoomOut').addEventListener('click', () => {
+                state.target.radiusRatio = Math.max(0.15, state.target.radiusRatio - 0.025);
+                if (state.reloadMark.enabled) {
+                    state.reloadMark.sizeRatio = Math.max(0.12, state.reloadMark.sizeRatio - 0.015);
+                }
+            });
+
+            document.getElementById('btnResetAlign').addEventListener('click', () => {
+                if (state.reloadMark.enabled) {
+                    state.target.cxRatio = 0.36;
+                    state.target.cyRatio = 0.5;
+                    state.target.radiusRatio = 0.36;
+                    state.reloadMark.cxRatio = 0.83;
+                    state.reloadMark.cyRatio = 0.5;
+                    state.reloadMark.sizeRatio = 0.24;
+                } else {
+                    state.target.cxRatio = 0.5;
+                    state.target.cyRatio = 0.5;
+                    state.target.radiusRatio = 0.40;
+                }
+                showToast('표적지 가이드 위치가 초기화되었습니다.');
+            });
+
+            // 설정 모달 이벤트
+            btnSettings.addEventListener('click', () => {
+                syncColorOptionButtons();
+                settingsModal.classList.remove('hidden');
+                settingsModal.classList.add('flex');
+            });
+
+            function closeSettings() {
+                settingsModal.classList.add('hidden');
+                settingsModal.classList.remove('flex');
+            }
+
+            document.getElementById('btnCloseSettings').addEventListener('click', closeSettings);
+            document.getElementById('btnSaveSettings').addEventListener('click', () => {
+                closeSettings();
+                showToast('레이저 감지 설정이 적용되었습니다.', 'success');
+            });
+
+            colorOptBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    state.config.color = btn.dataset.color;
+                    syncColorOptionButtons();
+                });
+            });
+
+            rangeSensitivity.addEventListener('input', (e) => {
+                state.config.sensitivity = Number(e.target.value);
+                valSensitivity.textContent = String(state.config.sensitivity);
+            });
+
+            rangeCooldown.addEventListener('input', (e) => {
+                state.config.cooldownMs = Number(e.target.value);
+                valCooldown.textContent = `${(state.config.cooldownMs / 1000).toFixed(1)}초`;
+            });
+
+            rangeOpacity.addEventListener('input', (e) => {
+                const pct = Number(e.target.value);
+                state.config.guideOpacity = pct / 100;
+                valOpacity.textContent = `${pct}%`;
+            });
+
+            chkDiffMode.addEventListener('change', (e) => {
+                state.config.useDiffMode = e.target.checked;
+                state.prevFrameData = null;
+            });
+
+            // 결과 모달 버튼
+            document.getElementById('btnCloseResult').addEventListener('click', () => {
+                resultModal.classList.add('hidden');
+                resultModal.classList.remove('flex');
+            });
+
+            document.getElementById('btnRestartFromModal').addEventListener('click', () => {
+                resetAllShots();
+                if (state.cameraActive) {
+                    state.isDetecting = true;
+                    updateStatusUI();
+                }
+            });
+
+            // ========================
+            // 12. 캔버스 포인터(마우스/터치) 인터랙션
+            // ========================
+            function getCanvasPointerPos(e) {
+                const rect = overlayCanvas.getBoundingClientRect();
+                const clientX = e.touches && e.touches.length > 0 ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches && e.touches.length > 0 ? e.touches[0].clientY : e.clientY;
+                return {
+                    x: (clientX - rect.left) * (overlayCanvas.width / (rect.width || 1)),
+                    y: (clientY - rect.top) * (overlayCanvas.height / (rect.height || 1))
+                };
+            }
+
+            function handlePointerDown(e) {
+                const pos = getCanvasPointerPos(e);
+                if (state.isAlignMode) {
+                    if (isInsideReloadMark(pos.x, pos.y)) {
+                        const rm = getReloadGeometry();
+                        state.dragging = true;
+                        state.dragTarget = 'reload';
+                        state.dragOffsetX = pos.x - rm.cx;
+                        state.dragOffsetY = pos.y - rm.cy;
+                    } else {
+                        const { cx, cy } = getTargetGeometry();
+                        state.dragging = true;
+                        state.dragTarget = 'target';
+                        state.dragOffsetX = pos.x - cx;
+                        state.dragOffsetY = pos.y - cy;
+                    }
+                } else if (state.simMode || !state.cameraActive) {
+                    if (isInsideReloadMark(pos.x, pos.y)) {
+                        initAudio();
+                        triggerReloadByLaser();
+                        return;
+                    }
+                    initAudio();
+                    registerShot(pos.x, pos.y);
+                }
+            }
+
+            function handlePointerMove(e) {
+                if (!state.dragging || !state.isAlignMode) return;
+                if (e.cancelable) e.preventDefault();
+                const pos = getCanvasPointerPos(e);
+                const w = overlayCanvas.width || 1;
+                const h = overlayCanvas.height || 1;
+                const newCx = pos.x - state.dragOffsetX;
+                const newCy = pos.y - state.dragOffsetY;
+
+                if (state.dragTarget === 'reload') {
+                    state.reloadMark.cxRatio = Math.max(0.08, Math.min(0.92, newCx / w));
+                    state.reloadMark.cyRatio = Math.max(0.08, Math.min(0.92, newCy / h));
+                } else {
+                    state.target.cxRatio = Math.max(0.1, Math.min(0.9, newCx / w));
+                    state.target.cyRatio = Math.max(0.1, Math.min(0.9, newCy / h));
+                }
+            }
+
+            function handlePointerUp() {
+                state.dragging = false;
+                state.dragTarget = null;
+            }
+
+            overlayCanvas.addEventListener('mousedown', handlePointerDown);
+            window.addEventListener('mousemove', handlePointerMove);
+            window.addEventListener('mouseup', handlePointerUp);
+
+            overlayCanvas.addEventListener('touchstart', handlePointerDown, { passive: false });
+            window.addEventListener('touchmove', handlePointerMove, { passive: false });
+            window.addEventListener('touchend', handlePointerUp);
+            window.addEventListener('resize', resizeCanvas);
+
+            // ========================
+            // 13. 메인 애니메이션 루프
+            // ========================
+            function mainLoop() {
+                try {
+                    processVideoFrame();
+                    drawTargetAndShots();
+                } catch (err) {
+                    // 프레임 단위 예외가 발생해도 루프가 멈추지 않도록 방어
+                }
+                requestAnimationFrame(mainLoop);
+            }
+
+            window.addEventListener('load', () => {
+                resizeCanvas();
+                syncColorOptionButtons();
+                updateScoreboardUI(null);
+                updateStatusUI();
+                requestAnimationFrame(mainLoop);
+            });
+        })();
+    </script>
+</body>
+</html>
